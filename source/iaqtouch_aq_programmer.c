@@ -547,6 +547,15 @@ void *set_aqualink_iaqtouch_device_on_off( void *ptr )
     goto f_end;
   }
 
+  // The key is a toggle, and setDeviceState checked the LED when the request arrived. If the same request
+  // arrives again before the first press lands, both pass that check, so look at the button again now.
+  // Same mapping as updateAQButtonFromPageButton: 0 off, anything else (on, flash, enable, dimmer %) on.
+  // PDA panels keep the old behaviour (not tested there).
+  if (!isPDA_PANEL && (pButton->state != 0x00) == (state == ON)) {
+    LOG(IAQT_LOG, LOG_NOTICE, "'%s' is already %s, not pressing\n", button->label, (state == ON)?"ON":"OFF");
+    goto f_end;
+  }
+
   send_aqt_cmd(pButton->keycode);
   //LOG(IAQT_LOG, LOG_ERR, "******* CURRENT MENU '0x%02hhx' *****\n",iaqtCurrentPage());
   // NSF NEED TO CHECK FOR POPUP MESSAGE, AND KILL IT.
