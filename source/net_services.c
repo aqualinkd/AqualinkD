@@ -2394,9 +2394,9 @@ void action_web_request(struct mg_connection *nc, struct mg_http_message *http_m
     break;
     case uConfig:
     {
-      char message[JSON_BUFFER_SIZE];
+      char message[JSON_CONFIG_BUFFER_SIZE];
       DEBUG_TIMER_START(&tid2);
-      build_aqualink_config_JSON(message, JSON_BUFFER_SIZE, _aqualink_data);
+      build_aqualink_config_JSON(message, JSON_CONFIG_BUFFER_SIZE, _aqualink_data);
       DEBUG_TIMER_STOP(tid2, NET_LOG, "action_web_request() build_aqualink_config_JSON took");
       mg_http_reply(nc, 200, CONTENT_JSON, message);
     }
@@ -2580,8 +2580,8 @@ void action_websocket_request(struct mg_connection *nc, struct mg_ws_message *wm
     case uConfig:
     {
       DEBUG_TIMER_START(&tid);
-      char message[JSON_BUFFER_SIZE];
-      build_aqualink_config_JSON(message, JSON_BUFFER_SIZE, _aqualink_data);
+      char message[JSON_CONFIG_BUFFER_SIZE];
+      build_aqualink_config_JSON(message, JSON_CONFIG_BUFFER_SIZE, _aqualink_data);
       DEBUG_TIMER_STOP(tid, NET_LOG, "action_websocket_request() build_aqualink_config_JSON took");
       ws_send(nc, message);
     }
