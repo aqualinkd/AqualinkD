@@ -18,6 +18,7 @@
     --aqualinkd-scale: 0.75;
     --aqualinkd-container: 265px;
     --aqualinkd-iframe: 350px;
+    --commands-width: 265px;
     /* Seems backwards, but the way the iframe scales the iframe need to be the same amount bigger 350*0.75*/
     --grid-width: 300px;
     /* Width of left column */
@@ -175,7 +176,8 @@
     overflow: hidden;
     text-overflow: ellipsis;
     /*text-overflow: clip;*/
-    width: var(--aqualinkd-container);
+    /*width: var(--aqualinkd-container);*/
+    width: var(--commands-width);
     display: inline-block;
   }
 
