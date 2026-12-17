@@ -37,6 +37,7 @@
 #define READ_RS485_HEATPUMP      (1 << 7) // Read HeatPump messages
 #define READ_RS485_JLIGHT        (1 << 8) // Read Jandy infinite watercolor light
 #define READ_RS485_JAN_CHEM_ANLZ (1 << 9) // Read TrueSens
+#define READ_RS485_RMT_CTRL_PNL  (1 << 10) // Read Remote Control Panel
 
 #define MAX_RSSD_LOG_FILTERS 4
 
@@ -73,7 +74,8 @@ struct aqconfig
   char *web_config;
   unsigned char device_id;
   unsigned char rssa_device_id;
-  uint16_t paneltype_mask;
+  uint32_t paneltype_mask;
+  int remote_panel_size;
   unsigned char extended_device_id;
   unsigned char extended_device_id2;
   bool extended_device_id_programming;
@@ -285,6 +287,7 @@ int _numCfgParams;
 #define CFG_C_RSSD_LOG_filter                   15
 
 #define CFG_N_panel_type                        "panel_type"
+#define CFG_N_remote_panel_size                 "remote_panel_size"
 #define CFG_N_extended_device_id                "extended_device_id"
 #define CFG_V_extended_device_id                "[\"0x00\", \"0x30\", \"0x31\", \"0x32\", \"0x33\", \"0x40\", \"0x41\", \"0x42\", \"0x43\"]"
 

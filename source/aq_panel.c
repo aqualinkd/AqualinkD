@@ -42,7 +42,7 @@ void programDeviceLightRGB(struct aqualinkdata *aqdata, int packed_rgb, int devi
 
 void printPanelSupport(struct aqualinkdata *aqdata);
 uint32_t setPanelSupport(struct aqualinkdata *aqdata);
-uint16_t getPanelBitmaskFromName(const char *str);
+uint32_t getPanelBitmaskFromName(const char *str);
 
 
 void removePanelRSserialAdapterInterface();
@@ -266,7 +266,7 @@ uint8_t setPanelInformationFromPanelMsg(struct aqualinkdata *aqdata, const char 
           if (length>0 && sp != NULL) {
             strncpy(aqdata->panel_rev, sp, length);
             aqdata->panel_rev[length] = '\0';
-            setMASK(rtn, PANEL_REV);
+            SET_MASK(rtn, PANEL_REV);
             LOG(PANL_LOG, LOG_NOTICE, "Panel REV %s from %s\n",aqdata->panel_rev,getJandyDeviceName(source));
             setPanelSupport(aqdata);
             printPanelSupport(aqdata);
@@ -339,11 +339,14 @@ uint8_t setPanelInformationFromPanelMsg(struct aqualinkdata *aqdata, const char 
             setPanelByName(aqdata, aqdata->panel_string);
           } else {
             // Should check panel.
-            uint16_t panelMask = getPanelBitmaskFromName(aqdata->panel_string);
+            uint32_t panelMask = getPanelBitmaskFromName(aqdata->panel_string);
             
             if ( (panelMask & PANEL_COMPARISON_MASK) != (_aqconfig_.paneltype_mask & PANEL_COMPARISON_MASK) ) {
               //printf("******** Config mismatch = %s vs %s\n",aqdata->panel_string, getPanelString());
-              LOG(PANL_LOG, LOG_ERR, "Panel type mismatch, Panel returned = '%s', AqualinkD Config = '%s'\n",aqdata->panel_string, getPanelString());
+              // Supress error on RS 24 & 32
+              if ( !isMASK_SET(_aqconfig_.paneltype_mask, RSP_24) && !isMASK_SET(_aqconfig_.paneltype_mask, RSP_32)) {
+                LOG(PANL_LOG, LOG_ERR, "Panel type mismatch, Panel returned = '%s', AqualinkD Config = '%s'\n",aqdata->panel_string, getPanelString());
+              }
               //PRINT_SET_BITS(panelMask);
               //PRINT_SET_BITS(_aqconfig_.paneltype_mask);
             } else {/*
@@ -642,14 +645,22 @@ int pSizeFromMask(uint16_t mask) {
     return 6;
   else if ((mask & RSP_8) == RSP_8)
     return 8;
-  else if ((mask & RSP_12) == RSP_12)
-    return 10;
   else if ((mask & RSP_10) == RSP_10)
+    return 10;
+  else if ((mask & RSP_12) == RSP_12)
     return 12;
   else if ((mask & RSP_14) == RSP_14)
     return 14;
   else if ((mask & RSP_16) == RSP_16)
     return 16;
+  else if ((mask & RSP_22) == RSP_22)
+    return 22;
+  else if ((mask & RSP_24) == RSP_24)
+    return 24;
+  else if ((mask & RSP_30) == RSP_30)
+    return 30;
+  else if ((mask & RSP_32) == RSP_32)
+    return 32;
   
   LOG(PANL_LOG,LOG_ERR, "Internal error, panel size not set, using 8\n");
   return 8;
@@ -657,47 +668,8 @@ int pSizeFromMask(uint16_t mask) {
 
 int PANEL_SIZE() {
   return pSizeFromMask(_aqconfig_.paneltype_mask);
-  /*
-  if ((_aqconfig_.paneltype_mask & RSP_4) == RSP_4)
-    return 4;
-  else if ((_aqconfig_.paneltype_mask & RSP_6) == RSP_6)
-    return 6;
-  else if ((_aqconfig_.paneltype_mask & RSP_8) == RSP_8)
-    return 8;
-  else if ((_aqconfig_.paneltype_mask & RSP_12) == RSP_12)
-    return 10;
-  else if ((_aqconfig_.paneltype_mask & RSP_10) == RSP_10)
-    return 12;
-  else if ((_aqconfig_.paneltype_mask & RSP_14) == RSP_14)
-    return 14;
-  else if ((_aqconfig_.paneltype_mask & RSP_16) == RSP_16)
-    return 16;
-  
-  LOG(PANL_LOG,LOG_ERR, "Internal error, panel size not set, using 8\n");
-  return 8;
-  */
 }
-//bool setPanel(const char *str);
-/*
-void panneltest() {
-setPanel("RS-16 Combo");
-setPanel("PD-8 Only");
-setPanel("PD-8 Combo");
-setPanel("RS-2/14 Dual");
-setPanel("RS-2/10 Dual");
-setPanel("RS-16 Only");
-setPanel("RS-12 Only");
-setPanel("RS-16 Combo");
-setPanel("RS-12 Combo");
-setPanel("RS-2/6 Dual");
-setPanel("RS-4 Only");
-setPanel("RS-6 Only");
-setPanel("RS-8 Only");
-setPanel("RS-4 Combo");
-setPanel("RS-6 Combo");
-setPanel("RS-8 Combo");
-}
-*/
+
 
 char _panelString[60];
 char _panelStringShort[60];
@@ -765,6 +737,18 @@ int setSizeMask(int size)
     case 16:
       _aqconfig_.paneltype_mask |= RSP_16;
     break;
+    case 24:
+      _aqconfig_.paneltype_mask |= RSP_24;
+    break;
+    case 22:
+      _aqconfig_.paneltype_mask |= RSP_22;
+    break;
+    case 30:
+      _aqconfig_.paneltype_mask |= RSP_30;
+    break;
+    case 32:
+      _aqconfig_.paneltype_mask |= RSP_32;
+    break;
     default:
       LOG(PANL_LOG,LOG_ERR, "Didn't understand panel size, '%d' setting to size to 8\n",size);
       _aqconfig_.paneltype_mask |= RSP_8;
@@ -813,7 +797,7 @@ void setPanel(struct aqualinkdata *aqdata, bool rs, int size, bool combo, bool d
   setPanelString();
 }
 
-uint16_t getPanelBitmaskFromName(const char *str)
+uint32_t getPanelBitmaskFromName(const char *str)
 {
   uint16_t paneltype_mask = 0;
   int i;
@@ -865,6 +849,18 @@ uint16_t getPanelBitmaskFromName(const char *str)
     break;
     case 16:
       paneltype_mask |= RSP_16;
+    break;
+    case 22:
+      paneltype_mask |= RSP_22;
+    break;
+    case 24:
+      paneltype_mask |= RSP_24;
+    break;
+    case 30:
+      paneltype_mask |= RSP_30;
+    break;
+    case 32:
+      paneltype_mask |= RSP_32;
     break;
     default:
       LOG(PANL_LOG,LOG_ERR, "Didn't understand panel size, '%d' setting to size to 8\n",size);
@@ -1178,6 +1174,9 @@ void initPanelButtons(struct aqualinkdata *aqdata, bool rs, int size, bool combo
   }
 
   if (size >= 12) {// NSF This could be 10
+    
+    SET_MASK(aqdata->remote_panels, RMT_PWRCTR_0A); // Master panel is remote panel at first ID 
+
     // AUX4 to AUX7 use different LED index & button key codes on RS12 & 16, so reset them
     aqdata->aqbuttons[index-4].led = &aqdata->aqualinkleds[2-1]; // Change
     aqdata->aqbuttons[index-4].code = KEY_RS16_AUX4;
@@ -1225,9 +1224,14 @@ void initPanelButtons(struct aqualinkdata *aqdata, bool rs, int size, bool combo
     index++;
   }
 
+  int led_index = 20; // 20 is max of LED's mapped (index starts at 0), so 20 is good.
+                      // LED's at this point are not mapped by the RS protocol, so we can add them normally.
+
+//printf("***** RS16 start = %d led=%d\n", index,led_index);
+
   if (size >= 14) { // Actually RS 16 panel, but also 2/14 dual panel.
-    aqdata->aqbuttons[index].led = &aqdata->aqualinkleds[21-1];  // doesn't actually exist
-    aqdata->aqbuttons[index].led->state = OFF;  // Since there is no LED in data, set to off and allow messages to turn it on
+    aqdata->aqbuttons[index].led = &aqdata->aqualinkleds[led_index++];  // #index doesn't actually exist in RS protocol definition. so use direct index starting at 20
+    aqdata->aqbuttons[index].led->state = LED_S_UNKNOWN;  // Since there is no LED in data, set to off and allow messages to turn it on
     aqdata->aqbuttons[index].label = name2label(BTN_AUXB5);
     aqdata->aqbuttons[index].name = BTN_AUXB5;
     aqdata->aqbuttons[index].code = KEY_AUXB5;
@@ -1235,8 +1239,8 @@ void initPanelButtons(struct aqualinkdata *aqdata, bool rs, int size, bool combo
     aqdata->aqbuttons[index].rssd_code = RS_SA_AUX12;
     index++;
  
-    aqdata->aqbuttons[index].led = &aqdata->aqualinkleds[22-1];  // doesn't actually exist
-    aqdata->aqbuttons[index].led->state = OFF; // Since there is no LED in data, set to off and allow messages to turn it on
+    aqdata->aqbuttons[index].led = &aqdata->aqualinkleds[led_index++];  // #index doesn't actually exist in RS protocol definition. so use direct index starting at 20
+    aqdata->aqbuttons[index].led->state = LED_S_UNKNOWN; // Since there is no LED in data, set to off and allow messages to turn it on
     aqdata->aqbuttons[index].label = name2label(BTN_AUXB6);
     aqdata->aqbuttons[index].name = BTN_AUXB6;
     aqdata->aqbuttons[index].code = KEY_AUXB6;
@@ -1244,16 +1248,16 @@ void initPanelButtons(struct aqualinkdata *aqdata, bool rs, int size, bool combo
     aqdata->aqbuttons[index].rssd_code = RS_SA_AUX13;
     index++;
   
-    aqdata->aqbuttons[index].led = &aqdata->aqualinkleds[23-1];  // doesn't actually exist
-    aqdata->aqbuttons[index].led->state = OFF; // Since there is no LED in data, set to off and allow messages to turn it on
+    aqdata->aqbuttons[index].led = &aqdata->aqualinkleds[led_index++];  // #index doesn't actually exist in RS protocol definition. so use direct index starting at 20
+    aqdata->aqbuttons[index].led->state = LED_S_UNKNOWN; // Since there is no LED in data, set to off and allow messages to turn it on
     aqdata->aqbuttons[index].label = name2label(BTN_AUXB7);
     aqdata->aqbuttons[index].name = BTN_AUXB7;
     aqdata->aqbuttons[index].code = KEY_AUXB7;
     aqdata->aqbuttons[index].rssd_code = RS_SA_AUX14;
    index++;
 
-    aqdata->aqbuttons[index].led = &aqdata->aqualinkleds[24-1]; // doesn't actually exist
-    aqdata->aqbuttons[index].led->state = OFF; // Since there is no LED in data, set to off and allow messages to turn it on
+    aqdata->aqbuttons[index].led = &aqdata->aqualinkleds[led_index++]; // #index doesn't actually exist in RS protocol definition. so use direct index starting at 20
+    aqdata->aqbuttons[index].led->state = LED_S_UNKNOWN; // Since there is no LED in data, set to off and allow messages to turn it on
     aqdata->aqbuttons[index].label = name2label(BTN_AUXB8);
     aqdata->aqbuttons[index].name = BTN_AUXB8;
     aqdata->aqbuttons[index].code = KEY_AUXB8;
@@ -1261,6 +1265,155 @@ void initPanelButtons(struct aqualinkdata *aqdata, bool rs, int size, bool combo
     aqdata->aqbuttons[index].rssd_code = RS_SA_AUX15;
     index++;
   }
+//printf("***** RS24 start = %d led=%d\n", index,led_index);
+
+  if (size >= 22) { // Actually RS 24 panel,
+    aqdata->aqbuttons[index].led = &aqdata->aqualinkleds[led_index++];  
+    aqdata->aqbuttons[index].led->state = LED_S_UNKNOWN;  // Since there is no LED in data, set to off and allow messages to turn it on
+    aqdata->aqbuttons[index].label = name2label(BTN_AUXC1);
+    aqdata->aqbuttons[index].name = BTN_AUXC1;
+    aqdata->aqbuttons[index].code = KEY_AUXC1;
+    aqdata->aqbuttons[index].special_mask = 0;
+    aqdata->aqbuttons[index].rssd_code = RS_SA_AUX16;
+    index++;
+ 
+    aqdata->aqbuttons[index].led = &aqdata->aqualinkleds[led_index++];  
+    aqdata->aqbuttons[index].led->state = LED_S_UNKNOWN; // Since there is no LED in data, set to off and allow messages to turn it on
+    aqdata->aqbuttons[index].label = name2label(BTN_AUXC2);
+    aqdata->aqbuttons[index].name = BTN_AUXC2;
+    aqdata->aqbuttons[index].code = KEY_AUXC2;
+    aqdata->aqbuttons[index].special_mask = 0;
+    aqdata->aqbuttons[index].rssd_code = RS_SA_AUX17;
+    index++;
+  
+    aqdata->aqbuttons[index].led = &aqdata->aqualinkleds[led_index++];  
+    aqdata->aqbuttons[index].led->state = LED_S_UNKNOWN; // Since there is no LED in data, set to off and allow messages to turn it on
+    aqdata->aqbuttons[index].label = name2label(BTN_AUXC3);
+    aqdata->aqbuttons[index].name = BTN_AUXC3;
+    aqdata->aqbuttons[index].code = KEY_AUXC3;
+    aqdata->aqbuttons[index].rssd_code = RS_SA_AUX18;
+    index++;
+
+    aqdata->aqbuttons[index].led = &aqdata->aqualinkleds[led_index++]; 
+    aqdata->aqbuttons[index].led->state = LED_S_UNKNOWN; // Since there is no LED in data, set to off and allow messages to turn it on
+    aqdata->aqbuttons[index].label = name2label(BTN_AUXC4);
+    aqdata->aqbuttons[index].name = BTN_AUXC4;
+    aqdata->aqbuttons[index].code = KEY_AUXC4;
+    aqdata->aqbuttons[index].special_mask = 0;
+    aqdata->aqbuttons[index].rssd_code = RS_SA_AUX19;
+    index++;
+
+    aqdata->aqbuttons[index].led = &aqdata->aqualinkleds[led_index++];  
+    aqdata->aqbuttons[index].led->state = LED_S_UNKNOWN;  // Since there is no LED in data, set to off and allow messages to turn it on
+    aqdata->aqbuttons[index].label = name2label(BTN_AUXC1);
+    aqdata->aqbuttons[index].name = BTN_AUXC5;
+    aqdata->aqbuttons[index].code = KEY_AUXC5;
+    aqdata->aqbuttons[index].special_mask = 0;
+    aqdata->aqbuttons[index].rssd_code = RS_SA_AUX20;
+    index++;
+ 
+    aqdata->aqbuttons[index].led = &aqdata->aqualinkleds[led_index++];  
+    aqdata->aqbuttons[index].led->state = LED_S_UNKNOWN; // Since there is no LED in data, set to off and allow messages to turn it on
+    aqdata->aqbuttons[index].label = name2label(BTN_AUXC6);
+    aqdata->aqbuttons[index].name = BTN_AUXC6;
+    aqdata->aqbuttons[index].code = KEY_AUXC6;
+    aqdata->aqbuttons[index].special_mask = 0;
+    aqdata->aqbuttons[index].rssd_code = RS_SA_AUX21;
+    index++;
+  
+    aqdata->aqbuttons[index].led = &aqdata->aqualinkleds[led_index++];  
+    aqdata->aqbuttons[index].led->state = LED_S_UNKNOWN; // Since there is no LED in data, set to off and allow messages to turn it on
+    aqdata->aqbuttons[index].label = name2label(BTN_AUXC7);
+    aqdata->aqbuttons[index].name = BTN_AUXC7;
+    aqdata->aqbuttons[index].code = KEY_AUXC7;
+    aqdata->aqbuttons[index].rssd_code = RS_SA_AUX22;
+    index++;
+
+    aqdata->aqbuttons[index].led = &aqdata->aqualinkleds[led_index++]; 
+    aqdata->aqbuttons[index].led->state = LED_S_UNKNOWN; // Since there is no LED in data, set to off and allow messages to turn it on
+    aqdata->aqbuttons[index].label = name2label(BTN_AUXC8);
+    aqdata->aqbuttons[index].name = BTN_AUXC8;
+    aqdata->aqbuttons[index].code = KEY_AUXC8;
+    aqdata->aqbuttons[index].special_mask = 0;
+    aqdata->aqbuttons[index].rssd_code = RS_SA_AUX23;
+    index++;
+  }
+
+//printf("***** RS32 start = %d led=%d\n", index,led_index);
+
+  if (size >= 30) { // Actually RS 24 panel,
+    aqdata->aqbuttons[index].led = &aqdata->aqualinkleds[led_index++];  
+    aqdata->aqbuttons[index].led->state = LED_S_UNKNOWN;  // Since there is no LED in data, set to off and allow messages to turn it on
+    aqdata->aqbuttons[index].label = name2label(BTN_AUXD1);
+    aqdata->aqbuttons[index].name = BTN_AUXD1;
+    aqdata->aqbuttons[index].code = KEY_AUXD1;
+    aqdata->aqbuttons[index].special_mask = 0;
+    aqdata->aqbuttons[index].rssd_code = RS_SA_AUX24;
+    index++;
+ 
+    aqdata->aqbuttons[index].led = &aqdata->aqualinkleds[led_index++];  
+    aqdata->aqbuttons[index].led->state = LED_S_UNKNOWN; // Since there is no LED in data, set to off and allow messages to turn it on
+    aqdata->aqbuttons[index].label = name2label(BTN_AUXD2);
+    aqdata->aqbuttons[index].name = BTN_AUXD2;
+    aqdata->aqbuttons[index].code = KEY_AUXD2;
+    aqdata->aqbuttons[index].special_mask = 0;
+    aqdata->aqbuttons[index].rssd_code = RS_SA_AUX25;
+    index++;
+  
+    aqdata->aqbuttons[index].led = &aqdata->aqualinkleds[led_index++];  
+    aqdata->aqbuttons[index].led->state = LED_S_UNKNOWN; // Since there is no LED in data, set to off and allow messages to turn it on
+    aqdata->aqbuttons[index].label = name2label(BTN_AUXD3);
+    aqdata->aqbuttons[index].name = BTN_AUXD3;
+    aqdata->aqbuttons[index].code = KEY_AUXD3;
+    aqdata->aqbuttons[index].rssd_code = RS_SA_AUX26;
+    index++;
+
+    aqdata->aqbuttons[index].led = &aqdata->aqualinkleds[led_index++]; 
+    aqdata->aqbuttons[index].led->state = LED_S_UNKNOWN; // Since there is no LED in data, set to off and allow messages to turn it on
+    aqdata->aqbuttons[index].label = name2label(BTN_AUXD4);
+    aqdata->aqbuttons[index].name = BTN_AUXD4;
+    aqdata->aqbuttons[index].code = KEY_AUXD4;
+    aqdata->aqbuttons[index].special_mask = 0;
+    aqdata->aqbuttons[index].rssd_code = RS_SA_AUX27;
+    index++;
+
+    aqdata->aqbuttons[index].led = &aqdata->aqualinkleds[led_index++];  
+    aqdata->aqbuttons[index].led->state = LED_S_UNKNOWN;  // Since there is no LED in data, set to off and allow messages to turn it on
+    aqdata->aqbuttons[index].label = name2label(BTN_AUXD1);
+    aqdata->aqbuttons[index].name = BTN_AUXD5;
+    aqdata->aqbuttons[index].code = KEY_AUXD5;
+    aqdata->aqbuttons[index].special_mask = 0;
+    aqdata->aqbuttons[index].rssd_code = RS_SA_AUX28;
+    index++;
+ 
+    aqdata->aqbuttons[index].led = &aqdata->aqualinkleds[led_index++];  
+    aqdata->aqbuttons[index].led->state = LED_S_UNKNOWN; // Since there is no LED in data, set to off and allow messages to turn it on
+    aqdata->aqbuttons[index].label = name2label(BTN_AUXD6);
+    aqdata->aqbuttons[index].name = BTN_AUXD6;
+    aqdata->aqbuttons[index].code = KEY_AUXD6;
+    aqdata->aqbuttons[index].special_mask = 0;
+    aqdata->aqbuttons[index].rssd_code = RS_SA_AUX29;
+    index++;
+  
+    aqdata->aqbuttons[index].led = &aqdata->aqualinkleds[led_index++];  
+    aqdata->aqbuttons[index].led->state = LED_S_UNKNOWN; // Since there is no LED in data, set to off and allow messages to turn it on
+    aqdata->aqbuttons[index].label = name2label(BTN_AUXD7);
+    aqdata->aqbuttons[index].name = BTN_AUXD7;
+    aqdata->aqbuttons[index].code = KEY_AUXD7;
+    aqdata->aqbuttons[index].rssd_code = RS_SA_AUX30;
+    index++;
+
+    aqdata->aqbuttons[index].led = &aqdata->aqualinkleds[led_index++]; 
+    aqdata->aqbuttons[index].led->state = LED_S_UNKNOWN; // Since there is no LED in data, set to off and allow messages to turn it on
+    aqdata->aqbuttons[index].label = name2label(BTN_AUXD8);
+    aqdata->aqbuttons[index].name = BTN_AUXD8;
+    aqdata->aqbuttons[index].code = KEY_AUXD8;
+    aqdata->aqbuttons[index].special_mask = 0;
+    aqdata->aqbuttons[index].rssd_code = RS_SA_AUX31;
+    index++;
+  }
+
+  //printf("***** RS32 end = %d led=%d\n", index-1,led_index-1);
 
   
   if (dual) {
@@ -1317,18 +1470,24 @@ void initPanelButtons(struct aqualinkdata *aqdata, bool rs, int size, bool combo
   aqdata->total_buttons = index;
   aqdata->virtual_button_start = 0;
 
+#warning "TODO: Rename to support RS24 and RS32 panels, and fix all places that use these variables."
   aqdata->rs16_vbutton_start = 13 - (combo?0:1);
   aqdata->rs16_vbutton_end = 16 - (combo?0:1);
+  if (size >= 22) {aqdata->rs16_vbutton_end += 8;}
+  if (size >= 30) {aqdata->rs16_vbutton_end += 8;}
 
   #ifdef AQ_PDA
+    // Should probably wrap this in if PDA.
+   if (isPDA_PANEL) {
     aqdata->pool_heater_index = index-3;
     aqdata->spa_heater_index = index-2;
     aqdata->solar_heater_index = index-1;
-
+   
     // Reset all LED's to off since their is no off state in PDA.
     for(int i=0; i < aqdata->total_buttons; i++) {
         aqdata->aqbuttons[i].led->state = OFF;
     }
+  }
   #endif
 }
 
@@ -1511,6 +1670,7 @@ bool setDeviceState(struct aqualinkdata *aqdata, int deviceIndex, bool isON, req
   }
   */
 
+  // NSF, should limit this scope to buttons with imitiate status. 
   if ((button->led->state == OFF && isON == false) ||
       (isON > 0 && (button->led->state == ON || button->led->state == FLASH ||
                      button->led->state == ENABLE))) {
@@ -1607,11 +1767,20 @@ bool setDeviceState(struct aqualinkdata *aqdata, int deviceIndex, bool isON, req
         } else {
           LOG(PANL_LOG, LOG_ERR, "Can only use Aqualink Touch for Virtual Buttons");
         }
-    } else {
+    } else { 
+      LOG(PANL_LOG, LOG_NOTICE, "Button %s (index %d), code 0x%02hhx, rs_code 0x%02hhx, turn to %s\n",button->name,deviceIndex,button->code,button->rssd_code,isON?"ON":"OFF");
+      //set_pre_state = false;
         // Everything else, simply send the button code.
         //set_iaqualink_aux_state(button, isON);
         //set_aqualink_rssadapter_aux_state(button, isON);
-      aq_send_allb_cmd(button->code);
+      if (button->code != 0x00) // Valid allbutton
+        aq_send_allb_cmd(button->code);
+      else if (button->rssd_code != 0x00 && isRSSA_ENABLED)
+        set_aqualink_rssadapter_aux_state(button, isON);
+      else if (button->rssd_code != 0x00 && !isRSSA_ENABLED)
+        LOG(PANL_LOG, LOG_ERR, "No keycode for %s (RS Serial Adapter must be enabled, please set '%s' in config)",button->name, CFG_N_rssa_device_id);
+      else
+        LOG(PANL_LOG, LOG_ERR, "No keycode for %s",button->name);
     }
   }
 

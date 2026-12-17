@@ -160,7 +160,7 @@ void setUnits(char *msg, struct aqualinkdata *aqdata)
 int16_t  RS16_endswithLEDstate(char *msg, struct aqualinkdata *aqdata)
 {
   char *sp;
-  int i;
+
   aqledstate state = LED_S_UNKNOWN;
 
   //if (_aqconfig_.rs_panel_size < 16)
@@ -184,9 +184,10 @@ int16_t  RS16_endswithLEDstate(char *msg, struct aqualinkdata *aqdata)
   if (state == LED_S_UNKNOWN)
     return false;
 
+#ifndef NO_RS16_ALLB_UPDATE
   // Only need to start at Aux B5->B8 (12-15)
   // Loop over only aqdata->aqbuttons[13] to aqdata->aqbuttons[16]
-  for (i = aqdata->rs16_vbutton_start; i <= aqdata->rs16_vbutton_end; i++) {
+  for (int i = aqdata->rs16_vbutton_start; i <= aqdata->rs16_vbutton_end; i++) {
     //TOTAL_BUTTONS
     if ( stristr(msg, aqdata->aqbuttons[i].label) != NULL) {
       //aqdata->aqbuttons[i].led->state = state;
@@ -210,6 +211,7 @@ int16_t  RS16_endswithLEDstate(char *msg, struct aqualinkdata *aqdata)
       
     }
   }
+#endif
 
   return false;
 }

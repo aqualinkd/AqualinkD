@@ -298,6 +298,27 @@ DEV_UNKNOWN_MASK    =     0xF8; // Unknown mask, used to reset values
 #define KEY_AUXB8     0x0c
 // End diff in RS12
 
+// RS 24 & 32 do not have allbutton cdes, only serial adapter
+#define KEY_AUXC1     0x00
+#define KEY_AUXC2     0x00
+#define KEY_AUXC3     0x00
+#define KEY_AUXC4     0x00
+#define KEY_AUXC5     0x00
+#define KEY_AUXC6     0x00
+#define KEY_AUXC7     0x00
+#define KEY_AUXC8     0x00
+
+#define KEY_AUXD1     0x00
+#define KEY_AUXD2     0x00
+#define KEY_AUXD3     0x00
+#define KEY_AUXD4     0x00
+#define KEY_AUXD5     0x00
+#define KEY_AUXD6     0x00
+#define KEY_AUXD7     0x00
+#define KEY_AUXD8     0x00
+
+
+
 
 #define BTN_PUMP      "Filter_Pump"
 #define BTN_SPA       "Spa"
@@ -327,6 +348,24 @@ DEV_UNKNOWN_MASK    =     0xF8; // Unknown mask, used to reset values
 #define BTN_AUXB6      "Aux_B6"
 #define BTN_AUXB7      "Aux_B7"
 #define BTN_AUXB8      "Aux_B8"
+
+#define BTN_AUXC1      "Aux_C1"
+#define BTN_AUXC2      "Aux_C2"
+#define BTN_AUXC3      "Aux_C3"
+#define BTN_AUXC4      "Aux_C4"
+#define BTN_AUXC5      "Aux_C5"
+#define BTN_AUXC6      "Aux_C6"
+#define BTN_AUXC7      "Aux_C7"
+#define BTN_AUXC8      "Aux_C8"
+
+#define BTN_AUXD1      "Aux_D1"
+#define BTN_AUXD2      "Aux_D2"
+#define BTN_AUXD3      "Aux_D3"
+#define BTN_AUXD4      "Aux_D4"
+#define BTN_AUXD5      "Aux_D5"
+#define BTN_AUXD6      "Aux_D6"
+#define BTN_AUXD7      "Aux_D7"
+#define BTN_AUXD8      "Aux_D8"
 
 
 #define BTN_PDA_PUMP      "FILTER PUMP"
@@ -579,6 +618,7 @@ SPILLOVER IS DISABLED WHILE SPA IS ON
 // At the moment just used for next ack
 typedef enum {
   DRS_NONE,
+  DRS_RPC,
   DRS_SWG,
   DRS_EPUMP,
   DRS_JXI,

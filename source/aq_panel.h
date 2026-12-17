@@ -21,27 +21,31 @@ typedef enum  {
 //#define VBUTTON_ONETOUCH_RSSD 0xFF
 //#define VBUTTON_RSSD 0xFE
 
-// Defined as int16_t so 16 bits to mask
+// Defined as int32_t so 32 bits to mask
 #define RSP_4      (1 << 0) // 1
 #define RSP_6      (1 << 1) // 16
 #define RSP_8      (1 << 2) // 4
-#define RSP_10     (1 << 3) // 2
+#define RSP_10     (1 << 3) // 2    Dual 2/10
 #define RSP_12     (1 << 4) // 32
-#define RSP_14     (1 << 5) // 8
+#define RSP_14     (1 << 5) // 8    // Dual 2/14
 #define RSP_16     (1 << 6) // 64
-#define RSP_COMBO  (1 << 7) // 128
-#define RSP_SINGLE (1 << 8) // 128
-#define RSP_DUAL_EQPT (1 << 9) // 128
-#define RSP_RS     (1 << 10) // 128
-#define RSP_PDA    (1 << 11) // 128
-#define RSP_ONET   (1 << 12) // 128
-#define RSP_IAQT   (1 << 13) // 128
-#define RSP_RSSA   (1 << 14) // 128
-#define RSP_EXT_PROG (1 << 15) // 128
-// ....Remeber no more for int16_t.......
+#define RSP_22     (1 << 7)        // Dual 2/22
+#define RSP_24     (1 << 8) // 8
+#define RSP_30     (1 << 9)     // Dial 2/30
+#define RSP_32     (1 << 10) // 64
+#define RSP_COMBO  (1 << 11) // 128
+#define RSP_SINGLE (1 << 12) // 128
+#define RSP_DUAL_EQPT (1 << 13) // 128
+#define RSP_RS     (1 << 14) // 128
+#define RSP_PDA    (1 << 15) // 128
+#define RSP_ONET   (1 << 16) // 128
+#define RSP_IAQT   (1 << 17) // 128
+#define RSP_RSSA   (1 << 18) // 128
+#define RSP_EXT_PROG (1 << 19) // 128
+
 
 #ifdef AQ_PANEL_C_
-const uint32_t PANEL_COMPARISON_MASK = (1U << 12) - 1;  // We only care about bits 1 to 12 (ie nothing higher than RSP_ONET)
+const uint32_t PANEL_COMPARISON_MASK = (1U << 14) - 1;  // We only care about bits 1 to 14 (ie nothing higher than RSP_ONET)
 #endif
 
 
@@ -149,9 +153,11 @@ int PANEL_SIZE();
 // If we need to increase virtual buttons, then increase below.
 
 
-#define VIRTUAL_BUTTONS 32 // This is the only parameter to change if we need more virtual buttons.
+//#define VIRTUAL_BUTTONS 32 // This is the only parameter to change if we need more virtual buttons.
+#define VIRTUAL_BUTTONS 20 // Reducing this since we are increasing RS32 button support.
 
-#define TOTAL_BUTTONS 20+VIRTUAL_BUTTONS // Biggest jandy panel is 20 buttons (RS16)
+//#define TOTAL_BUTTONS 20+VIRTUAL_BUTTONS // Biggest jandy panel is 20 buttons (RS16)
+#define TOTAL_BUTTONS 38+VIRTUAL_BUTTONS // Biggest jandy panel is 38 buttons (RS32)
 
 #define TOTAL_LEDS  TOTAL_BUTTONS+4  // Only 20 exist in control panel, but need space for the 4 extra buttons on RS16 panel, + every virtual button
 

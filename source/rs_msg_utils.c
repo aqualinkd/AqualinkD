@@ -213,6 +213,53 @@ int rsm_countascii(const char *src)
 
   return i;
 }
+
+
+
+
+/**************
+ * Need to replace most functions with this, as in incorporates all the nuances from other 
+ * compare functions used for label comparison in this file, but is faster.
+ */
+
+#define RS_LABEL_FIELD  16   /* max 15 chars + NUL */
+
+/* ' ', \t, \n, \v, \f, \r */
+#define RS_IS_WS(c)  ((c) == ' ' || (unsigned char)((c) - 9) <= 4)
+
+bool rsm_label_compare(const char *rs_label, const char *label)
+{
+    const unsigned char *a   = (const unsigned char *)rs_label;
+    const unsigned char *end = a + RS_LABEL_FIELD;
+    const unsigned char *b   = (const unsigned char *)label;
+
+    /* trim leading whitespace (NUL isn't WS, so this stops there too) */
+    while (a < end && RS_IS_WS(*a)) a++;
+
+    for (; *b; a++, b++) {
+        if (a == end)                 /* field exhausted, no NUL present */
+            return false;
+
+        unsigned char ca = *a;
+        unsigned char cb = *b;
+
+        if (ca != cb) {
+            /* ASCII letters differ only by bit 0x20 */
+            if ((ca ^ cb) != 0x20)
+                return false;
+            if ((unsigned char)((ca | 0x20) - 'a') > 25)
+                return false;
+        }
+        /* NUL in rs_label mismatches any non-NUL cb, so that returns false */
+    }
+
+    /* label exhausted: only trailing whitespace may remain, then NUL or end of field */
+    while (a < end && RS_IS_WS(*a)) a++;
+    return a == end || *a == '\0';
+}
+
+
+
 /*
   Can probably replace this with rsm_strncasestr in all code.
 */

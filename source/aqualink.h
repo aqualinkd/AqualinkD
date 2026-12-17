@@ -10,12 +10,25 @@
 #include "sensors.h"
 //#include "aq_panel.h"  // Moved to later in file to overcome circular dependency. (crappy I know)
 
+// Turn off the historical RS16 panel update  
+#define NO_RS16_ALLB_UPDATE
+#define NO_RS16_ONET_UPDATE 
+//#define IAQUALINK2_DEVICE_UPDATE
+
+
 #define DPRINTF(format, ...) printf("%s:%d: " format, __FILE__, __LINE__, ##__VA_ARGS__)
 //#define DPRINTF(format, ...)
 
-#define isMASK_SET(bitmask, mask) ((bitmask & mask) == mask)
-#define setMASK(bitmask, mask)    (bitmask |= mask)
-#define removeMASK(bitmask, mask) (bitmask &= ~mask)
+#define SET_MASK(bitmask, mask)   ((bitmask) |= (mask))
+#define setMASK(bitmask, mask)   ((bitmask) |= (mask))
+#define isMASK_SET(bitmask, mask) (((bitmask) & (mask)) == (mask))
+#define removeMASK(bitmask, mask) ((bitmask) &= ~(mask))
+
+// Need to rename all the above in code to the below.
+#define MASK_IS_SET(bitmask, mask)   (((bitmask) & (mask)) == (mask))
+#define MASK_SET(bitmask, mask)      ((bitmask) |= (mask))
+#define MASK_CLEAR(bitmask, mask)    ((bitmask) &= ~(mask))
+
 
 #define SIGRESTART SIGUSR1
 #define SIGRUPGRADE SIGUSR2
@@ -249,6 +262,11 @@ typedef enum panel_vsp_status
 #define ERROR_SERIAL        ( 1 << 9 )
 
 
+#define RMT_PWRCTR_0A       ( 1 << 0 ) // Master (not sure if to use for RS12 / 16??)
+#define RMT_PWRCTR_1B       ( 1 << 1 )
+#define RMT_PWRCTR_2C       ( 1 << 2 )
+#define RMT_PWRCTR_3D       ( 1 << 3 )
+
 /*
 #define INSTALLDEVRELEASE  ( 1 << 0 )
 #define UPDATERELEASE      ( 1 << 1 )
@@ -480,7 +498,7 @@ struct aqualinkdata
   char panel_cpu[AQ_MSGLEN];    // From panel
   char panel_string[AQ_MSGLEN]; // This is from actual PANEL not aqualinkd's config
   uint32_t panel_support_options;
-
+  uint16_t remote_panels;
   char date[AQ_MSGLEN];
   char time[AQ_MSGLEN];
   char last_message[AQ_MSGLONGLEN+1]; // Last ascii message from panel - allbutton (or PDA) protocol
@@ -557,6 +575,7 @@ struct aqualinkdata
   #endif
 
 
+  // NSF CHANGE NAME TO SUPPORT RS24/32
   int rs16_vbutton_start;
   int rs16_vbutton_end;
 

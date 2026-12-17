@@ -592,6 +592,7 @@ bool get_aquapureinfo_from_menu(struct aqualinkdata *aqdata, int menuLineIdx)
 
 bool get_RS16buttoninfo_from_menu(struct aqualinkdata *aqdata, int menuLineIdx)
 {
+#ifndef NO_RS16_ONET_UPDATE
   for (int i = aqdata->rs16_vbutton_start; i <= aqdata->rs16_vbutton_end; i++)
   {
     if (rsm_strcmp(_menu[menuLineIdx], aqdata->aqbuttons[i].label) == 0)
@@ -603,6 +604,7 @@ bool get_RS16buttoninfo_from_menu(struct aqualinkdata *aqdata, int menuLineIdx)
       return true;
     }
   }
+#endif
   return false;
 }
 

@@ -56,6 +56,25 @@ void set_iaqualink_light_rgb(aqkey *button, int r, int g, int b);
 #define IAQ_AUXB6    0x2d  //0x31  RS16
 #define IAQ_AUXB7    0x2e  //0x32  RS16
 #define IAQ_AUXB8    0x2f  //0x33  RS16
+
+// BELOW ARE A TOTAL GUESS BASED ON ABOVE, THESE HAVE NOT BEEN TESTED.
+#define IAQ_AUXC1    0x30  //0x34
+#define IAQ_AUXC2    0x31  //0x35
+#define IAQ_AUXC3    0x32  //0x36
+#define IAQ_AUXC4    0x33  //0x37
+#define IAQ_AUXC5    0x34  //0x38
+#define IAQ_AUXC6    0x35  //0x39
+#define IAQ_AUXC7    0x36  //0x3a
+#define IAQ_AUXC8    0x37  //0x3b
+#define IAQ_AUXD1    0x38  //0x3c
+#define IAQ_AUXD2    0x39  //0x3d
+#define IAQ_AUXD3    0x3a  //0x3e
+#define IAQ_AUXD4    0x3b  //0x3f
+#define IAQ_AUXD5    0x3c  //0x40
+#define IAQ_AUXD6    0x3d  //0x41
+#define IAQ_AUXD7    0x3e  //0x42
+#define IAQ_AUXD8    0x3f  //0x43   // Need to validate against VAUX1
+
 /*
 #define IAQ_AUX1     0x25  //0x25  RS16 & 12 // AUX5
 #define IAQ_AUX2     0x26  //0x26  RS16
@@ -93,6 +112,7 @@ Notice:  iAQ Touch: Label Aux D6 = On
 Notice:  iAQ Touch: Label Aux D7 = On
 Notice:  iAQ Touch: Label Aux D8 = On
 */
+/*
 #define IAQ_AUXD2    0x39
 #define IAQ_AUXD3    0x3a // 58 in dec
 #define IAQ_AUXD4    // 59 in dec
@@ -100,6 +120,7 @@ Notice:  iAQ Touch: Label Aux D8 = On
 #define IAQ_AUXD6    // 61 in dec
 #define IAQ_AUXD7    // 62 in dec
 #define IAQ_AUXD8    // 63 in dec (but this is VAUX1)
+*/
 //... Need to add Vitrual buttons...
 #define IAQ_VAUX1    0x3f
 

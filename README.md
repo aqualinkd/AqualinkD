@@ -193,6 +193,8 @@ Error: AqualinkD: Config error, VSP Pumps limited to 4, ignoring : button_01_pum
 Info:  Error:   AqualinkD: Config error, VSP Pumps limited to 4, ignoring : button_01_pumpEfficiency=57.35
 
 READ air/pool/spa temp from RS_serial protocol.  https://github.com/aqualinkd/AqualinkD/issues/528#issuecomment-4661954296
+
+Change UI to default to display=true for devices not listed in config.
 -->
 ## Release 3.1.1 (Dev)
 * Changes for VSP and Virtual VSP for panel rev Yg

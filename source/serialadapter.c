@@ -27,11 +27,46 @@ unsigned char getPoolSP2[] = {0x00,0x01,RS_SA_POOLSP2,0x05};
 unsigned char getSpaSP[] = {0x00,0x01,RS_SA_SPASP,0x05};
 //unsigned char getModel[] = {0x00,0x01,RS_SA_MODEL,0x05};
 
-
+/*
 unsigned char getAux12[] = {0x00,0x01,0x00,RS_SA_AUX12};
 unsigned char getAux13[] = {0x00,0x01,0x00,RS_SA_AUX13};
 unsigned char getAux14[] = {0x00,0x01,0x00,RS_SA_AUX14};
 unsigned char getAux15[] = {0x00,0x01,0x00,RS_SA_AUX15};
+
+unsigned char getAux16[] = {0x00,0x01,0x00,RS_SA_AUX16};
+unsigned char getAux17[] = {0x00,0x01,0x00,RS_SA_AUX17};
+unsigned char getAux18[] = {0x00,0x01,0x00,RS_SA_AUX18};
+unsigned char getAux19[] = {0x00,0x01,0x00,RS_SA_AUX19};
+unsigned char getAux20[] = {0x00,0x01,0x00,RS_SA_AUX20};
+unsigned char getAux21[] = {0x00,0x01,0x00,RS_SA_AUX21};
+unsigned char getAux22[] = {0x00,0x01,0x00,RS_SA_AUX22};
+unsigned char getAux23[] = {0x00,0x01,0x00,RS_SA_AUX23};
+unsigned char getAux24[] = {0x00,0x01,0x00,RS_SA_AUX24};
+unsigned char getAux25[] = {0x00,0x01,0x00,RS_SA_AUX25};
+unsigned char getAux26[] = {0x00,0x01,0x00,RS_SA_AUX26};
+unsigned char getAux27[] = {0x00,0x01,0x00,RS_SA_AUX27};
+unsigned char getAux28[] = {0x00,0x01,0x00,RS_SA_AUX28};
+unsigned char getAux29[] = {0x00,0x01,0x00,RS_SA_AUX29};
+unsigned char getAux30[] = {0x00,0x01,0x00,RS_SA_AUX30};
+unsigned char getAux31[] = {0x00,0x01,0x00,RS_SA_AUX31};
+*/
+/*********
+ *  NSF In future change all the above getAux?? to something like the below.
+ 
+#define RS_SA_AUX_BASE  0x20   // AUX12
+#define RS_SA_AUX(n)    (RS_SA_AUX_BASE + ((n) - 12))
+
+static unsigned char getAux[] = {0x00, 0x01, 0x00, 0x00};
+
+void sendGetAux(unsigned char n)
+{
+    getAux[3] = RS_SA_AUX(n);
+    send(getAux, sizeof getAux);
+}
+  
+ * 
+ */
+
 
 
 // processLEDstate exists in allbutton.c
@@ -100,6 +135,15 @@ void queue_aqualink_rssadapter_setpoint(unsigned char typeID, int val) {
   push_rssa_cmd(setSP);
 }
 
+// Queue "get status" commands for AUX codes first..last (inclusive)
+static void push_get_aux_status_cmds(unsigned char first, unsigned char last)
+{
+  for (unsigned char code = first; code <= last; code++) {
+    unsigned char cmd[4] = {0x00, 0x01, 0x00, code};
+    push_rssa_cmd(cmd);
+  }
+}
+
 /* NSF Need to delete this and use aqbuttonp[].rssd_code */
 unsigned char RSSAdevID(int bIndex) {
   // pool = 0; spa = 1; aux1 = 2 etc
@@ -146,6 +190,7 @@ void set_aqualink_rssadapter_aux_state(const aqkey *button, bool turnOn)
   LOG(RSSA_LOG,LOG_DEBUG, "Turning button %s %s\n",button->label,(turnOn?"On":"Off"));
 
   rssadapter_device_state( button->rssd_code, (turnOn?RS_SA_ON:RS_SA_OFF) );
+  rssadapter_device_state(button->rssd_code, 0x00); // 0x00 means Get curent state
 
   // NOTE.  If we turn off AUX1 and get this return HEX: 0x10|0x02|0x48|0x13|0x02|0x00|0x0e|0x15|0x92|0x10|0x03|
   // The 0x0e means some from of oiption is set (ie cleaner).  Maybe try to turn cleaner off instead 0x15 is aux1 1x10 is cleaner.
@@ -239,10 +284,19 @@ void get_aqualink_rssadapter_setpoints() {
   //push_rssa_cmd(getModel);
   push_rssa_cmd(getUnits);
   push_rssa_cmd(getPoolSP);
+  
   if (!isSINGLE_DEV_PANEL)
     push_rssa_cmd(getSpaSP);
   else
     push_rssa_cmd(getPoolSP2);
+
+  // RS16 & 2/14
+  if (PANEL_SIZE() >= 14) push_get_aux_status_cmds(RS_SA_AUX12, RS_SA_AUX15);
+  // RS24 & 2/22
+  if (PANEL_SIZE() >= 22) push_get_aux_status_cmds(RS_SA_AUX16, RS_SA_AUX23);
+  // RS32 & 2/30
+  if (PANEL_SIZE() >= 30) push_get_aux_status_cmds(RS_SA_AUX24, RS_SA_AUX31);
+    
 }
 
 // Return true if we change the state.
@@ -266,6 +320,26 @@ bool setLEDstate( aqled *led, unsigned char state, struct aqualinkdata *aqdata)
   return false;
 }
 
+
+const char *TEMP_decodeAuxStatus(unsigned char pkt)
+{
+  switch(pkt) {
+    case 0:
+      return "OFF";
+    break;
+    case 1:
+      return "ON";
+    break;
+    case 17:
+      return "Unavailable";
+    break;
+  }
+
+  return "Unknown";
+}
+
+
+
 bool process_rssadapter_packet(unsigned char *packet, int length, struct aqualinkdata *aqdata) {
 //RSSA_LOG
   bool rtn = false;
@@ -287,21 +361,20 @@ bool process_rssadapter_packet(unsigned char *packet, int length, struct aqualin
       // The below inturn calls get_aqualink_rssadapter_setpoints()
       // But do it here as it's the first init, cnt=0 will only happen once  
       queueGetProgramData(RSSADAPTER, aqdata);
-    } else {
+    }
+    else
+    {
       push_rssa_cmd(getPoolSP);
-    
+
       if (!isSINGLE_DEV_PANEL)
         push_rssa_cmd(getSpaSP);
       else
         push_rssa_cmd(getPoolSP2);
- // No status LED's for these, so get them on a poll cycle
-      if ( PANEL_SIZE() >= 16 ) {
-        push_rssa_cmd(getAux12);
-        push_rssa_cmd(getAux13);
-        push_rssa_cmd(getAux14);
-        push_rssa_cmd(getAux15);
-      }
-
+      // No status LED's for these, so get them on a poll cycle
+      
+      if (PANEL_SIZE() >= 14) push_get_aux_status_cmds(RS_SA_AUX12, RS_SA_AUX15);
+      if (PANEL_SIZE() >= 22) push_get_aux_status_cmds(RS_SA_AUX16, RS_SA_AUX23);
+      if (PANEL_SIZE() >= 30) push_get_aux_status_cmds(RS_SA_AUX24, RS_SA_AUX31);
     }
     cnt = 0;
   }
@@ -407,7 +480,15 @@ bool process_rssadapter_packet(unsigned char *packet, int length, struct aqualin
         }
       }
 
+      if (packet[7] >= RS_SA_AUX12 && packet[7] <= RS_SA_AUX31) {
+        int auxnum = (packet[7] - RS_SA_AUX12) + 12;   // 12..31
+        int btn    = auxnum + 1;                       // aqbuttons index (13..32)
 
+        LOG(RSSA_LOG, LOG_INFO, "AUX%d %d - %s = mapped to button '%s'\n", auxnum, packet[6], TEMP_decodeAuxStatus(packet[6]), aqdata->aqbuttons[btn].name);
+        rtn |= setLEDstate(aqdata->aqbuttons[btn].led, packet[6], aqdata);
+      }
+
+/*
       if (packet[7] == RS_SA_AUX12) {
         LOG(RSSA_LOG,LOG_INFO,"AUX12 %d\n", packet[6]);
         rtn |= setLEDstate(aqdata->aqbuttons[13].led,  packet[6], aqdata);
@@ -421,8 +502,56 @@ bool process_rssadapter_packet(unsigned char *packet, int length, struct aqualin
       } else if (packet[7] == RS_SA_AUX15) {
         LOG(RSSA_LOG,LOG_INFO,"AUX15 %d\n", packet[6]);
         rtn |= setLEDstate(aqdata->aqbuttons[16].led,  packet[6], aqdata);
+      } else if (packet[7] == RS_SA_AUX16) {
+        LOG(RSSA_LOG,LOG_INFO,"AUX16 %d - %s\n", packet[6], TEMP_decodeAuxStatus(packet[6]));
+        rtn |= setLEDstate(aqdata->aqbuttons[17].led,  packet[6], aqdata);
+      } else if (packet[7] == RS_SA_AUX17) {
+        LOG(RSSA_LOG,LOG_INFO,"AUX17 %d - %s\n", packet[6], TEMP_decodeAuxStatus(packet[6]));
+        rtn |= setLEDstate(aqdata->aqbuttons[18].led,  packet[6], aqdata);
+      } else if (packet[7] == RS_SA_AUX18) {
+        LOG(RSSA_LOG,LOG_INFO,"AUX18 %d - %s\n", packet[6], TEMP_decodeAuxStatus(packet[6]));
+        rtn |= setLEDstate(aqdata->aqbuttons[19].led,  packet[6], aqdata);
+      } else if (packet[7] == RS_SA_AUX19) {
+        LOG(RSSA_LOG,LOG_INFO,"AUX19 %d - %s\n", packet[6], TEMP_decodeAuxStatus(packet[6]));
+        rtn |= setLEDstate(aqdata->aqbuttons[20].led,  packet[6], aqdata);
+      } else if (packet[7] == RS_SA_AUX20) {
+        LOG(RSSA_LOG,LOG_INFO,"AUX20 %d - %s\n", packet[6], TEMP_decodeAuxStatus(packet[6]));
+        rtn |= setLEDstate(aqdata->aqbuttons[21].led,  packet[6], aqdata);
+      } else if (packet[7] == RS_SA_AUX21) {
+        LOG(RSSA_LOG,LOG_INFO,"AUX21 %d - %s\n", packet[6], TEMP_decodeAuxStatus(packet[6]));
+        rtn |= setLEDstate(aqdata->aqbuttons[22].led,  packet[6], aqdata);
+      } else if (packet[7] == RS_SA_AUX22) {
+        LOG(RSSA_LOG,LOG_INFO,"AUX22 %d - %s\n", packet[6], TEMP_decodeAuxStatus(packet[6]));
+        rtn |= setLEDstate(aqdata->aqbuttons[23].led,  packet[6], aqdata);
+      } else if (packet[7] == RS_SA_AUX23) {
+        LOG(RSSA_LOG,LOG_INFO,"AUX23 %d - %s\n", packet[6], TEMP_decodeAuxStatus(packet[6]));
+        rtn |= setLEDstate(aqdata->aqbuttons[24].led,  packet[6], aqdata);
+      } else if (packet[7] == RS_SA_AUX24) {
+        LOG(RSSA_LOG,LOG_INFO,"AUX24 %d - %s\n", packet[6], TEMP_decodeAuxStatus(packet[6]));
+        rtn |= setLEDstate(aqdata->aqbuttons[25].led,  packet[6], aqdata);
+      } else if (packet[7] == RS_SA_AUX25) {
+        LOG(RSSA_LOG,LOG_INFO,"AUX25 %d - %s\n", packet[6], TEMP_decodeAuxStatus(packet[6]));
+        rtn |= setLEDstate(aqdata->aqbuttons[26].led,  packet[6], aqdata);
+      } else if (packet[7] == RS_SA_AUX26) {
+        LOG(RSSA_LOG,LOG_INFO,"AUX26 %d - %s\n", packet[6], TEMP_decodeAuxStatus(packet[6]));
+        rtn |= setLEDstate(aqdata->aqbuttons[27].led,  packet[6], aqdata);
+      } else if (packet[7] == RS_SA_AUX27) {
+        LOG(RSSA_LOG,LOG_INFO,"AUX27 %d - %s\n", packet[6], TEMP_decodeAuxStatus(packet[6]));
+        rtn |= setLEDstate(aqdata->aqbuttons[28].led,  packet[6], aqdata);
+      } else if (packet[7] == RS_SA_AUX28) {
+        LOG(RSSA_LOG,LOG_INFO,"AUX28 %d - %s\n", packet[6], TEMP_decodeAuxStatus(packet[6]));
+        rtn |= setLEDstate(aqdata->aqbuttons[29].led,  packet[6], aqdata);
+      } else if (packet[7] == RS_SA_AUX29) {
+        LOG(RSSA_LOG,LOG_INFO,"AUX29 %d - %s\n", packet[6], TEMP_decodeAuxStatus(packet[6]));
+        rtn |= setLEDstate(aqdata->aqbuttons[30].led,  packet[6], aqdata);
+      } else if (packet[7] == RS_SA_AUX30) {
+        LOG(RSSA_LOG,LOG_INFO,"AUX30 %d - %s\n", packet[6], TEMP_decodeAuxStatus(packet[6]));
+        rtn |= setLEDstate(aqdata->aqbuttons[31].led,  packet[6], aqdata);
+      } else if (packet[7] == RS_SA_AUX31) {
+        LOG(RSSA_LOG,LOG_INFO,"AUX31 %d - %s\n", packet[6], TEMP_decodeAuxStatus(packet[6]));
+        rtn |= setLEDstate(aqdata->aqbuttons[32].led,  packet[6], aqdata);
       }
-
+*/
       
     }
   }
@@ -924,6 +1053,44 @@ Jandy     To 0x48 of type   RSSA DevStatus | HEX: 0x10|0x02|0x48|0x13|0x00|0x19|
 
 Jandy     To 0x48 of type   RSSA DevStatus | HEX: 0x10|0x02|0x48|0x13|0x00|0x19|0x89|0x00|0x0f|0x10|0x03|     // 25 137
 !00 MODEL = 6537  - PD8 only
+
+Code to support above.
+// Extract model number directly from raw packet buffer (index 0 = 0x10)
+uint16_t model_num = ((uint16_t)buf[5] << 8) | buf[6];
+uint8_t is_dual    = buf[7]; // 0x01 = Dual Equipment, 0x00 = Standard
+
+typedef struct {
+    uint16_t model_id;
+    const char *name;
+    uint8_t is_dual;
+} jandy_model_t;
+
+static const jandy_model_t jandy_models[] = {
+    { 6520, "RS 8 Combo",  0 },
+    { 6521, "RS 6 Combo",  0 },
+    { 6522, "RS 4 Combo",  0 },
+    { 6523, "RS 8 Only",   0 },
+    { 6524, "RS 6 Only",   0 },
+    { 6525, "RS 4 Only",   0 },
+    { 6526, "Dual 6/2",    1 },
+    { 6536, "PD8 Combo",   0 },
+    { 6537, "PD8 Only",    0 },
+    { 7201, "RS 12 Combo", 0 },
+    { 7202, "RS 16 Combo", 0 },
+    { 7214, "RS 12 Only",  0 },
+    { 7215, "RS 16 Only",  0 },
+    { 7216, "Dual 2/10",   1 },
+    { 7217, "Dual 2/14",   1 },
+};
+
+
+
+
+
+
+
+
+
 
 #OPMODE?
 Jandy   From 0x48 of type              Ack | HEX: 0x10|0x02|0x00|0x01|0x0d|0x05|0x25|0x10|0x03|

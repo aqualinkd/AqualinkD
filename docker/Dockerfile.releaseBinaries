@@ -39,10 +39,16 @@
 
 FROM debian:buster
 
+
+# Buster is EOL: point apt at the archive
+RUN sed -i -e 's|http://deb.debian.org/debian-security|http://archive.debian.org/debian-security|g' \
+           -e 's|http://deb.debian.org/debian|http://archive.debian.org/debian|g' \
+           -e '/buster-updates/d' /etc/apt/sources.list && \
+    echo 'Acquire::Check-Valid-Until "false";' > /etc/apt/apt.conf.d/99archive
+
 # ############
 # Get arm64 build environment.
 #
-
 RUN apt-get update && \
     apt-get install -y \
     build-essential \

@@ -88,7 +88,12 @@ bool processJandyPacket(unsigned char *packet_buffer, int packet_length, struct 
   // We received the ack from a Jandy device we are interested in
   if (packet_buffer[PKT_DEST] == DEV_MASTER && interestedInNextAck != DRS_NONE)
   {
-    if (interestedInNextAck == DRS_SWG)
+    if (interestedInNextAck == DRS_RPC)
+    {
+      printJandyDebugPacket("PwrCntr", packet_buffer, packet_length);
+      rtn = processPacketFromRemotePowerCenter(packet_buffer, packet_length, aqdata, previous_packet_to);
+    }
+    else if (interestedInNextAck == DRS_SWG)
     {
       printJandyDebugPacket("SWG", packet_buffer, packet_length);
       rtn = processPacketFromSWG(packet_buffer, packet_length, aqdata, previous_packet_to);
@@ -144,6 +149,13 @@ bool processJandyPacket(unsigned char *packet_buffer, int packet_length, struct 
     }
     interestedInNextAck = DRS_NONE;
     previous_packet_to = NUL;
+  }
+  else if (is_remote_powercenter_id(packet_buffer[PKT_DEST]))
+  {
+    interestedInNextAck = DRS_RPC;
+    printJandyDebugPacket("PwrCntr", packet_buffer, packet_length);
+    rtn = processPacketToRemotePowerCenter(packet_buffer, packet_length, aqdata);
+    previous_packet_to = packet_buffer[PKT_DEST];
   }
   else if (READ_RSDEV_SWG && is_swg_id(packet_buffer[PKT_DEST]))
   {
@@ -1257,6 +1269,141 @@ bool processPacketFromJandyLight(unsigned char *packet_buffer, int packet_length
   return true;
 }
 
+bool processPacketToRemotePowerCenter(unsigned char *packet_buffer, int packet_length, struct aqualinkdata *aqdata)
+{
+  return true;
+}
+
+bool processPacketFromRemotePowerCenter(unsigned char *packet_buffer, int packet_length, struct aqualinkdata *aqdata, const unsigned char previous_packet_to)
+{
+  switch(previous_packet_to) {
+    case 0x29:
+      SET_MASK(aqdata->remote_panels, RMT_PWRCTR_1B);
+    break;
+    case 0x2a:
+      SET_MASK(aqdata->remote_panels, RMT_PWRCTR_2C);
+    break;
+    case 0x2b:
+      SET_MASK(aqdata->remote_panels, RMT_PWRCTR_3D);
+    break;
+  }
+  
+  // Look for status packet.  It's probably the same as allbutton and serial adapter protocols.
+  // Status | HEX: 0x10|0x02|0x??|0x02|0x00|0x50|0x01|0x10|0x04|0xc1|0x10|0x03|
+  // 0x?? would be to 0x00 (because sent to server). So use previous_packet_to to get the from.
+  // previous_packet_to = 0x28,0x29,0x2a,0x2b.   (B) and 0x2a (D)
+
+  /*
+  
+  Jandy AquaLink RS-485 Remote Power Center Addressing & Relay Mapping
+====================================================================
+
+1. Why 4 IDs (0x28-0x2B) Exist for 3 Remote Panels
+--------------------------------------------------
+Jandy allocates RS-485 device IDs in blocks of 4 because each board uses a 2-bit
+jumper configuration (W1 and W2) to set the lower 2 bits of the address:
+
+Jumper (W1 / W2) | RS-485 ID | Assigned Relay Bank     | System Role
+-----------------|-----------|-------------------------|-----------------------------------------
+None (Open/Open) | 0x28      | Primary (Filter+Aux1-7) | Primary Master (0x00) - Unused on bus
+W1 Installed     | 0x29      | Bank B (Aux B1 - B8)    | Remote Power Center 1
+W2 Installed     | 0x2A      | Bank C (Aux C1 - C8)    | Remote Power Center 2
+W1 + W2          | 0x2B      | Bank D (Aux D1 - D8)    | Remote Power Center 3
+
+Note: Because the Primary CPU (0x00) handles its own onboard relays internally,
+0x28 is never polled over the RS-485 bus, leaving 0x29, 0x2A, and 0x2B for up
+to 3 external remote power centers.
+
+
+2. 4-Circuit vs. 8-Circuit Remote Boards
+----------------------------------------
+There are no distinct RS-485 IDs for 4-circuit boards vs. 8-circuit boards.
+The protocol always transmits an 8-bit (1-byte) relay bitmask per bank:
+
+- 8-Circuit Remote Board (e.g., 6613 / 6614-LD):
+  Uses all 8 bits (Bits 0-7) of its assigned bank (B1-B8, C1-C8, or D1-D8).
+
+- 4-Circuit Remote Board (e.g., 6612F / 4-relay PCB):
+  Uses the exact same RS-485 ID (0x29, 0x2A, or 0x2B), but only populates the
+  first 4 physical relay drivers (Bits 0-3 -> B1-B4, C1-C4, or D1-D4). Bits 4-7
+  have no physical relay hardware attached.
+
+- System Totals (RS12, RS16, RS24, RS32):
+  The Primary CPU firmware restricts which circuits appear in the UI (e.g.,
+  an RS12 only exposes Aux B1-B4 on ID 0x29), while the underlying RS-485
+  bus polling and 8-bit relay mask structure remain identical.
+
+  */
+
+  /*
+  Jandy AquaLink RS: Combo/Only vs. Dual Equipment Scaling
+========================================================
+
+Power Centers Active            | Total  | Combo / Only System     | Dual Equipment System
+(Primary + Remote RS-485 IDs)   | Relays | (1 Filter Pump + Aux)   | (2 Filter Pumps + Aux)
+--------------------------------|--------|-------------------------|-------------------------
+1 (Primary only)                | 8      | RS 8    (1 + 7 Aux)     | RS 2/6  (2 + 6 Aux)
+2 (Primary + 0x29 [4-relay])    | 12     | RS 12   (1 + 11 Aux)    | RS 2/10 (2 + 10 Aux)
+2 (Primary + 0x29 [8-relay])    | 16     | RS 16   (1 + 15 Aux)    | RS 2/14 (2 + 14 Aux)
+3 (Primary + 0x29, 0x2A)        | 24     | RS 24   (1 + 23 Aux)    | RS 2/22 (2 + 22 Aux)
+4 (Primary + 0x29, 0x2A, 0x2B)  | 32     | RS 32   (1 + 31 Aux)    | RS 2/30 (2 + 30 Aux)
+
+Notes for Protocol Parsing:
+- Primary board uses 1 relay for Filter Pump on Combo/Only models (leaving 7 Aux),
+  or 2 relays for Pool/Spa Filter Pumps on Dual models (leaving 6 Aux).
+- Base CPU Model IDs in DevStatus (0x13) do not change when 0x2A or 0x2B are added:
+  an RS 16 CPU (7202 Combo / 7215 Only) scales to RS 24/32, and a Dual 2/14 CPU
+  (7217) scales to RS 2/22 and RS 2/30 as additional remote boards respond on the bus.
+
+  */
+  
+  /*
+  
+  AqualinkD button config, blindly maps aqdata->aqbuttons[index] index = 13 to 32 for these buttons.
+  
+  It is viable to not have remote power center / banks in order.  ie only D or B & D.
+  Since we are using ordering 13 to 32, panel D may not always be the last 8.
+  So as we work over these status, we need to shift the index. 
+  
+  ***** RS16 start index=13 led=20
+  ***** RS24 start index=17 led=24
+  ***** RS32 start index=25 led=32
+  ***** RS32 end = 32 led=39
+  
+  */
+
+  //if (isMASK_SET() )
+
+  switch(previous_packet_to) {
+    case 0x29:
+      // index 13 to 16 don't go passed aqdata->total_buttons
+      // Only need to read last 4 buttons of the 8, or start at index 9
+    break;
+    case 0x2a:
+      if (MASK_IS_SET(aqdata->remote_panels, RMT_PWRCTR_1B)) {
+        //index 17 to 24 don't go passed aqdata->total_buttons
+      } else {
+        //index 13 to 16 don't go passed aqdata->total_buttons
+        // Only need to read last 4 buttons of the 8
+      }
+    break;
+    case 0x2b:
+      if (MASK_IS_SET(aqdata->remote_panels, RMT_PWRCTR_1B) && MASK_IS_SET(aqdata->remote_panels, RMT_PWRCTR_2C)) {
+        //index 25 to 32 don't go passed aqdata->total_buttons
+      if (MASK_IS_SET(aqdata->remote_panels, RMT_PWRCTR_1B)) {
+        //index 17 to 24 don't go passed aqdata->total_buttons
+      } else {
+        //index 13 to 16 don't go passed aqdata->total_buttons
+        // Only need to read last 4 buttons of the 8
+      }
+    }
+    break;
+    
+  }
+
+
+  return true;
+}
 
 /*
 

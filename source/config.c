@@ -279,6 +279,13 @@ void init_parameters (struct aqconfig * parms)
   _cfgParams[_numCfgParams].config_mask |= CFG_FORCE_RESTART;
 
   _numCfgParams++;
+  _cfgParams[_numCfgParams].value_ptr = &_aqconfig_.remote_panel_size;
+  _cfgParams[_numCfgParams].value_type = CFG_INT;
+  _cfgParams[_numCfgParams].name = CFG_N_remote_panel_size;
+  _cfgParams[_numCfgParams].default_value = (void *) &_dcfg_zero;
+  _cfgParams[_numCfgParams].config_mask |= CFG_FORCE_RESTART;
+
+  _numCfgParams++;
   _cfgParams[_numCfgParams].value_ptr = &_aqconfig_.device_id;
   _cfgParams[_numCfgParams].value_type = CFG_HEX;
   _cfgParams[_numCfgParams].name = CFG_N_device_id;
@@ -961,7 +968,7 @@ bool setConfigValue(struct aqualinkdata *aqdata, char *param, char *value) {
              //printf("***** Setting panel rev to %s\n", value);
              // String needs to start with "REV" and then the number.  We will add REV if not there.
              setPanelInformationFromPanelMsg(aqdata, value, PANEL_REV, SIMULATOR);
-            _aqconfig_.force_panel_rev = true;
+             _aqconfig_.force_panel_rev = true;
           } else {
             LOG(AQUA_LOG,LOG_ERR, "ADD SPECIAL CONFIG FOR '%s'\n",param);
           }
@@ -2046,8 +2053,10 @@ void check_print_config (struct aqualinkdata *aqdata)
           LOG(AQUA_LOG,LOG_NOTICE, "%-35s = %s\n", name, loglevel2cgn_name(_aqconfig_.log_level));
         } else if (strncasecmp(_cfgParams[i].name, CFG_N_panel_type, strlen(CFG_N_panel_type)) == 0) {
           LOG(AQUA_LOG,LOG_NOTICE, "%-35s = %s\n", name, getPanelString());
-        } else if (strncasecmp(_cfgParams[i].name, CFG_N_force_panel_rev, strlen(CFG_N_force_panel_rev)) == 0 && _aqconfig_.force_panel_rev == true) {
-          LOG(AQUA_LOG,LOG_NOTICE, "%-35s = %s\n", name, aqdata->panel_rev);
+        } else if (strncasecmp(_cfgParams[i].name, CFG_N_force_panel_rev, strlen(CFG_N_force_panel_rev)) == 0){
+          if (_aqconfig_.force_panel_rev == true) {
+            LOG(AQUA_LOG,LOG_NOTICE, "%-35s = %s\n", name, aqdata->panel_rev);
+          }
         } else {
           LOG(AQUA_LOG,LOG_NOTICE, "%-35s = NEED TO ADD CODE TO HANDLE THIS\n",name);
         }
