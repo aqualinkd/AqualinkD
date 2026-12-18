@@ -462,23 +462,14 @@
         }
 
         function get_appropriate_ws_url() {
-            var pcol;
-            var u = document.URL;
-            /*
-             * We open the websocket encrypted if this page came on an
-             * https:// url itself, otherwise unencrypted
-             */
-            if (u.substring(0, 5) == "https") {
-                pcol = "wss://";
-                u = u.substr(8);
-            } else {
-                pcol = "ws://";
-                if (u.substring(0, 4) == "http")
-                    u = u.substr(7);
+            var pcol = (window.location.protocol === "https:") ? "wss://" : "ws://";
+            var path = window.location.pathname;
+            if (/\.html?$/i.test(path)) {
+                path = path.replace(/[^/]*$/, "");
+            } else if (!path.endsWith("/")) {
+                path += "/";
             }
-            u = u.split('/');
-            //alert (pcol + u[0] + ":6500");
-            return pcol + u[0];
+            return pcol + window.location.host + path;
         }
         /* dumb increment protocol */
         var socket_di;
