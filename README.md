@@ -199,6 +199,8 @@ READ air/pool/spa temp from RS_serial protocol.  https://github.com/aqualinkd/Aq
 Change UI to default to display=true for devices not listed in config.
 -->
 ## Release 3.1.1 (Dev)
+* Added AqualinkTouch simulator
+* Added support better for remote power center, RS16+ (please use number circuits in aqualinkd.conf ie RS24, RS32, RS2/22, RS2/30)
 * Changes for VSP and Virtual VSP for panel rev Yg
 * Added Pump Efficiency, can monitor when filter / skimmers need cleaning on VSP pumps.[Click for more details](https://github.com/aqualinkd/VSP_Efficiency.md)
 * Added support for Jandy Infinite Watercolor (RS485)

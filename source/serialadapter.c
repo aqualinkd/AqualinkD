@@ -484,75 +484,11 @@ bool process_rssadapter_packet(unsigned char *packet, int length, struct aqualin
         int auxnum = (packet[7] - RS_SA_AUX12) + 12;   // 12..31
         int btn    = auxnum + 1;                       // aqbuttons index (13..32)
 
-        LOG(RSSA_LOG, LOG_INFO, "AUX%d %d - %s = mapped to button '%s'\n", auxnum, packet[6], TEMP_decodeAuxStatus(packet[6]), aqdata->aqbuttons[btn].name);
-        rtn |= setLEDstate(aqdata->aqbuttons[btn].led, packet[6], aqdata);
-      }
-
-/*
-      if (packet[7] == RS_SA_AUX12) {
-        LOG(RSSA_LOG,LOG_INFO,"AUX12 %d\n", packet[6]);
-        rtn |= setLEDstate(aqdata->aqbuttons[13].led,  packet[6], aqdata);
-        //_aqualink_data.aqbuttons[13].led->state = OFF;
-      } else if (packet[7] == RS_SA_AUX13) {
-        LOG(RSSA_LOG,LOG_INFO,"AUX13 %d\n", packet[6]);
-        rtn |= setLEDstate(aqdata->aqbuttons[14].led,  packet[6], aqdata);
-      } else if (packet[7] == RS_SA_AUX14) {
-        LOG(RSSA_LOG,LOG_INFO,"AUX14 %d\n", packet[6]);
-        rtn |= setLEDstate(aqdata->aqbuttons[15].led,  packet[6], aqdata);
-      } else if (packet[7] == RS_SA_AUX15) {
-        LOG(RSSA_LOG,LOG_INFO,"AUX15 %d\n", packet[6]);
-        rtn |= setLEDstate(aqdata->aqbuttons[16].led,  packet[6], aqdata);
-      } else if (packet[7] == RS_SA_AUX16) {
-        LOG(RSSA_LOG,LOG_INFO,"AUX16 %d - %s\n", packet[6], TEMP_decodeAuxStatus(packet[6]));
-        rtn |= setLEDstate(aqdata->aqbuttons[17].led,  packet[6], aqdata);
-      } else if (packet[7] == RS_SA_AUX17) {
-        LOG(RSSA_LOG,LOG_INFO,"AUX17 %d - %s\n", packet[6], TEMP_decodeAuxStatus(packet[6]));
-        rtn |= setLEDstate(aqdata->aqbuttons[18].led,  packet[6], aqdata);
-      } else if (packet[7] == RS_SA_AUX18) {
-        LOG(RSSA_LOG,LOG_INFO,"AUX18 %d - %s\n", packet[6], TEMP_decodeAuxStatus(packet[6]));
-        rtn |= setLEDstate(aqdata->aqbuttons[19].led,  packet[6], aqdata);
-      } else if (packet[7] == RS_SA_AUX19) {
-        LOG(RSSA_LOG,LOG_INFO,"AUX19 %d - %s\n", packet[6], TEMP_decodeAuxStatus(packet[6]));
-        rtn |= setLEDstate(aqdata->aqbuttons[20].led,  packet[6], aqdata);
-      } else if (packet[7] == RS_SA_AUX20) {
-        LOG(RSSA_LOG,LOG_INFO,"AUX20 %d - %s\n", packet[6], TEMP_decodeAuxStatus(packet[6]));
-        rtn |= setLEDstate(aqdata->aqbuttons[21].led,  packet[6], aqdata);
-      } else if (packet[7] == RS_SA_AUX21) {
-        LOG(RSSA_LOG,LOG_INFO,"AUX21 %d - %s\n", packet[6], TEMP_decodeAuxStatus(packet[6]));
-        rtn |= setLEDstate(aqdata->aqbuttons[22].led,  packet[6], aqdata);
-      } else if (packet[7] == RS_SA_AUX22) {
-        LOG(RSSA_LOG,LOG_INFO,"AUX22 %d - %s\n", packet[6], TEMP_decodeAuxStatus(packet[6]));
-        rtn |= setLEDstate(aqdata->aqbuttons[23].led,  packet[6], aqdata);
-      } else if (packet[7] == RS_SA_AUX23) {
-        LOG(RSSA_LOG,LOG_INFO,"AUX23 %d - %s\n", packet[6], TEMP_decodeAuxStatus(packet[6]));
-        rtn |= setLEDstate(aqdata->aqbuttons[24].led,  packet[6], aqdata);
-      } else if (packet[7] == RS_SA_AUX24) {
-        LOG(RSSA_LOG,LOG_INFO,"AUX24 %d - %s\n", packet[6], TEMP_decodeAuxStatus(packet[6]));
-        rtn |= setLEDstate(aqdata->aqbuttons[25].led,  packet[6], aqdata);
-      } else if (packet[7] == RS_SA_AUX25) {
-        LOG(RSSA_LOG,LOG_INFO,"AUX25 %d - %s\n", packet[6], TEMP_decodeAuxStatus(packet[6]));
-        rtn |= setLEDstate(aqdata->aqbuttons[26].led,  packet[6], aqdata);
-      } else if (packet[7] == RS_SA_AUX26) {
-        LOG(RSSA_LOG,LOG_INFO,"AUX26 %d - %s\n", packet[6], TEMP_decodeAuxStatus(packet[6]));
-        rtn |= setLEDstate(aqdata->aqbuttons[27].led,  packet[6], aqdata);
-      } else if (packet[7] == RS_SA_AUX27) {
-        LOG(RSSA_LOG,LOG_INFO,"AUX27 %d - %s\n", packet[6], TEMP_decodeAuxStatus(packet[6]));
-        rtn |= setLEDstate(aqdata->aqbuttons[28].led,  packet[6], aqdata);
-      } else if (packet[7] == RS_SA_AUX28) {
-        LOG(RSSA_LOG,LOG_INFO,"AUX28 %d - %s\n", packet[6], TEMP_decodeAuxStatus(packet[6]));
-        rtn |= setLEDstate(aqdata->aqbuttons[29].led,  packet[6], aqdata);
-      } else if (packet[7] == RS_SA_AUX29) {
-        LOG(RSSA_LOG,LOG_INFO,"AUX29 %d - %s\n", packet[6], TEMP_decodeAuxStatus(packet[6]));
-        rtn |= setLEDstate(aqdata->aqbuttons[30].led,  packet[6], aqdata);
-      } else if (packet[7] == RS_SA_AUX30) {
-        LOG(RSSA_LOG,LOG_INFO,"AUX30 %d - %s\n", packet[6], TEMP_decodeAuxStatus(packet[6]));
-        rtn |= setLEDstate(aqdata->aqbuttons[31].led,  packet[6], aqdata);
-      } else if (packet[7] == RS_SA_AUX31) {
-        LOG(RSSA_LOG,LOG_INFO,"AUX31 %d - %s\n", packet[6], TEMP_decodeAuxStatus(packet[6]));
-        rtn |= setLEDstate(aqdata->aqbuttons[32].led,  packet[6], aqdata);
-      }
-*/
-      
+        if (btn <= aqdata->total_buttons) {
+          LOG(RSSA_LOG, LOG_INFO, "AUX%d %d - %s = mapped to button '%s'\n", auxnum, packet[6], TEMP_decodeAuxStatus(packet[6]), aqdata->aqbuttons[btn].name);
+          rtn |= setLEDstate(aqdata->aqbuttons[btn].led, packet[6], aqdata);
+        }
+      }      
     }
   }
 
