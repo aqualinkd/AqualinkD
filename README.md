@@ -118,6 +118,7 @@ For detailed release notes and version history, see [RELEASE.md](RELEASE.md)
 Designed to mimic AqualinkRS devices, used to fully configure the master control panel<br>
 <img src="extras/onetouch_sim.png?raw=true">
 <img src="extras/allbutton_sim.png?raw=true">
+<img src="extras/iaqtouch_sim.png?raw=true">
 
 ### In Apple Home app.
 <img src="extras/HomeKit2.png?raw=true" width="800"></img>
@@ -135,11 +136,12 @@ Designed to mimic AqualinkRS devices, used to fully configure the master control
 * http://aqualink.ip/allbutton_sim.html  <- (All Button Simulator)
 * http://aqualink.ip/onetouch_sim.html  <- (One Touch Simulator)
 * http://aqualink.ip/aquapda_sim.html  <- (PDA simulator)
-#<a name="release"></a>
+* http://aqualink.ip/iaqtouch_sim.html  <- (iAqualink Touch Simulator)
+
+<a name="release"></a>
 
 
 # ToDo (future release)
-* Create iAqualink Touch Simulator
 * AqualinkD to self configure. (Done for ID's, need to do for Panel type/size)
 * Support for (non Jandy) external ORP and Ph sensors
 
