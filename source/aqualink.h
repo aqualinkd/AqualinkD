@@ -12,7 +12,9 @@
 
 // Turn off the historical RS16 panel update  
 #define NO_RS16_ALLB_UPDATE
-#define NO_RS16_ONET_UPDATE 
+#define NO_RS16_ONET_UPDATE
+
+//#define UPDATE_FROM_REMOTE_POWER_CENTER
 //#define IAQUALINK2_DEVICE_UPDATE
 
 

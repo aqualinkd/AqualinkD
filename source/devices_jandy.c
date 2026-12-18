@@ -1269,24 +1269,6 @@ bool processPacketFromJandyLight(unsigned char *packet_buffer, int packet_length
   return true;
 }
 
-bool processPacketToRemotePowerCenter(unsigned char *packet_buffer, int packet_length, struct aqualinkdata *aqdata)
-{
-  return true;
-}
-
-bool processPacketFromRemotePowerCenter(unsigned char *packet_buffer, int packet_length, struct aqualinkdata *aqdata, const unsigned char previous_packet_to)
-{
-  switch(previous_packet_to) {
-    case 0x29:
-      SET_MASK(aqdata->remote_panels, RMT_PWRCTR_1B);
-    break;
-    case 0x2a:
-      SET_MASK(aqdata->remote_panels, RMT_PWRCTR_2C);
-    break;
-    case 0x2b:
-      SET_MASK(aqdata->remote_panels, RMT_PWRCTR_3D);
-    break;
-  }
   
   // Look for status packet.  It's probably the same as allbutton and serial adapter protocols.
   // Status | HEX: 0x10|0x02|0x??|0x02|0x00|0x50|0x01|0x10|0x04|0xc1|0x10|0x03|
@@ -1372,35 +1354,70 @@ Notes for Protocol Parsing:
   
   */
 
-  //if (isMASK_SET() )
+bool processPacketToRemotePowerCenter(unsigned char *packet_buffer, int packet_length, struct aqualinkdata *aqdata)
+{
+  return true;
+}
 
-  switch(previous_packet_to) {
-    case 0x29:
-      // index 13 to 16 don't go passed aqdata->total_buttons
-      // Only need to read last 4 buttons of the 8, or start at index 9
-    break;
-    case 0x2a:
-      if (MASK_IS_SET(aqdata->remote_panels, RMT_PWRCTR_1B)) {
-        //index 17 to 24 don't go passed aqdata->total_buttons
-      } else {
-        //index 13 to 16 don't go passed aqdata->total_buttons
-        // Only need to read last 4 buttons of the 8
-      }
-    break;
-    case 0x2b:
-      if (MASK_IS_SET(aqdata->remote_panels, RMT_PWRCTR_1B) && MASK_IS_SET(aqdata->remote_panels, RMT_PWRCTR_2C)) {
-        //index 25 to 32 don't go passed aqdata->total_buttons
-      if (MASK_IS_SET(aqdata->remote_panels, RMT_PWRCTR_1B)) {
-        //index 17 to 24 don't go passed aqdata->total_buttons
-      } else {
-        //index 13 to 16 don't go passed aqdata->total_buttons
-        // Only need to read last 4 buttons of the 8
-      }
-    }
-    break;
-    
+// LED numbers are 1-based. Two bits per LED, four LEDs per byte.
+static inline bool rpcLedIsOn(const unsigned char *leds, int led)
+{
+  return ((leds[(led - 1) / 4] >> (((led - 1) % 4) * 2)) & 0x03) == 0x01;
+}
+
+
+bool processPacketFromRemotePowerCenter(unsigned char *packet_buffer, int packet_length,
+                                        struct aqualinkdata *aqdata,
+                                        const unsigned char previous_packet_to)
+{
+
+#ifdef UPDATE_FROM_REMOTE_POWER_CENTER
+  // Track which banks exist (IDs per the capture: B=0x28, C=0x29, D=0x2a)
+  switch (previous_packet_to) {
+    case 0x28: SET_MASK(aqdata->remote_panels, RMT_PWRCTR_1B); break;
+    case 0x29: SET_MASK(aqdata->remote_panels, RMT_PWRCTR_2C); break;
+    case 0x2a: SET_MASK(aqdata->remote_panels, RMT_PWRCTR_3D); break;
   }
 
+  // 0x02 = status: 5 bytes of LED bits at [4..8]
+  if (packet_buffer[3] != 0x02 || packet_length < 12)
+    return true;
+
+  const unsigned char *leds = &packet_buffer[4];
+  int pos; // how many remote banks are present before this one
+
+  switch (previous_packet_to) {
+    case 0x28:
+      pos = 0;
+    break;
+    case 0x29:
+      pos = MASK_IS_SET(aqdata->remote_panels, RMT_PWRCTR_1B) ? 1 : 0;
+    break;
+    case 0x2a:
+      pos = (MASK_IS_SET(aqdata->remote_panels, RMT_PWRCTR_1B) ? 1 : 0) +
+            (MASK_IS_SET(aqdata->remote_panels, RMT_PWRCTR_2C) ? 1 : 0);
+    break;
+    default:
+      return true;
+  }
+
+  int first_relay, first_index;
+  if (pos == 0) {            // first bank: B1-B4 already come from AllButton
+    first_relay = 5;         // B5-B8 -> index 13..16
+    first_index = 13;
+  } else {                   // later banks: all 8 relays, 17..24, 25..32
+    first_relay = 1;
+    first_index = 17 + 8 * (pos - 1);
+  }
+
+  for (int relay = first_relay; relay <= 8; relay++) {
+    int idx = first_index + (relay - first_relay);
+    if (idx >= aqdata->total_buttons)   // 4-relay boards / RS12, RS16 etc.
+      break;
+    aqdata->aqbuttons[idx].led->state = rpcLedIsOn(leds, relay + 3) ? ON : OFF;
+  }
+
+#endif // UPDATE_FROM_REMOTE_POWER_CENTER
 
   return true;
 }
