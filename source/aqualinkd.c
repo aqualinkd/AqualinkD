@@ -780,7 +780,17 @@ void caculate_ack_packet(int rs_fd, unsigned char *packet_buffer, emulation_type
       } else if (_aqualink_data.simulator_active == ONETOUCH) {
         send_extended_ack(rs_fd, ACK_ONETOUCH, pop_simulator_cmd(packet_buffer[PKT_CMD]));
       } else if (_aqualink_data.simulator_active == IAQTOUCH) {
-        LOG(SIM_LOG,LOG_WARNING, "IAQTOUCH not implimented yet!\n");
+        if (packet_buffer[PKT_CMD] != CMD_IAQ_CTRL_READY) {
+          send_extended_ack(rs_fd, ACK_IAQ_TOUCH, pop_iaqtouch_simulator_cmd(packet_buffer[PKT_CMD]));
+        } else {
+          unsigned char sim_ctrl_cmd[AQ_MAXPKTLEN_SEND];
+          int sim_ctrl_size = pop_simulator_ctrl_cmd(sim_ctrl_cmd, sizeof(sim_ctrl_cmd));
+          if (sim_ctrl_size > 0) {
+            send_jandy_command(rs_fd, sim_ctrl_cmd, sim_ctrl_size);
+          } else {
+            send_extended_ack(rs_fd, ACK_IAQ_TOUCH, NUL);
+          }
+        }
       } else if (_aqualink_data.simulator_active == AQUAPDA) {
         send_extended_ack(rs_fd, ACK_PDA, pop_simulator_cmd(packet_buffer[PKT_CMD]));
       } else {
@@ -1296,6 +1306,8 @@ void main_loop()
                   && packet_buffer[PKT_CMD] == CMD_PROBE 
                   && packet_buffer[PKT_DEST] != _aqconfig_.device_id // Check no conflicting id's
                   && packet_buffer[PKT_DEST] != _aqconfig_.extended_device_id // Check no conflicting id's
+                  && packet_buffer[PKT_DEST] != _aqconfig_.extended_device_id2 // Check no conflicting id's
+                  && packet_buffer[PKT_DEST] != _aqconfig_.rssa_device_id // Check no conflicting id's
                   ) 
         {
           if (is_simulator_packet(&_aqualink_data, packet_buffer, packet_length)) {

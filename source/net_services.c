@@ -189,17 +189,15 @@ void _broadcast_simulator_message(struct mg_connection *nc) {
   struct mg_connection *c;
   char data[JSON_SIMULATOR_SIZE];
 
-  build_aqualink_simulator_packet_JSON(_aqualink_data, data, JSON_SIMULATOR_SIZE);
+  while (pop_simulator_packet(_aqualink_data)) {
+    build_aqualink_simulator_packet_JSON(_aqualink_data, data, JSON_SIMULATOR_SIZE);
 
-  for (c = mg_next(nc->mgr, NULL); c != NULL; c = mg_next(nc->mgr, c)) {
-    if (is_websocket(c) && is_websocket_simulator(c)) {
-      ws_send(c, data);
+    for (c = mg_next(nc->mgr, NULL); c != NULL; c = mg_next(nc->mgr, c)) {
+      if (is_websocket(c) && is_websocket_simulator(c)) {
+        ws_send(c, data);
+      }
     }
   }
-
-  //LOG(NET_LOG,LOG_DEBUG, "Sent to simulator '%s'\n",data);
-
-  _aqualink_data->simulator_packet_updated = false;
 }
 
 #ifdef AQ_MANAGER
@@ -2474,8 +2472,9 @@ void action_websocket_request(struct mg_connection *nc, struct mg_ws_message *wm
     pda_reset_sleep();
 #endif
    
-  strncpy(buffer, (char *)wm->data.buf, AQ_MIN(wm->data.len, 99));
-  buffer[wm->data.len] = '\0';
+  size_t copy_len = AQ_MIN(wm->data.len, sizeof(buffer) - 1);
+  strncpy(buffer, (char *)wm->data.buf, copy_len);
+  buffer[copy_len] = '\0';
 
   parseJSONrequest(buffer, &jsonkv);
 
@@ -2495,6 +2494,17 @@ void action_websocket_request(struct mg_connection *nc, struct mg_ws_message *wm
   
   if (uri == NULL) {
     LOG(NET_LOG,LOG_ERR, "WEB: Old websocket stanza requested, ignoring client request\n");
+    return;
+  }
+
+  if (strcmp(uri, "simtext") == 0) {
+    if (is_websocket_simulator(nc) && _aqualink_data->simulator_active == IAQTOUCH) {
+      char *text_val = mg_json_get_str(wm->data, "$.value");
+      simulator_send_text(text_val != NULL ? text_val : (value != NULL ? value : ""));
+      free(text_val);
+      sprintf(buffer, "{\"message\":\"ok\"}");
+      ws_send(nc, buffer);
+    }
     return;
   }
 

@@ -13,7 +13,7 @@
 #define JSON_STATUS_SIZE 2048
 // /api/config carries every button: an RS-16 with 32 virtual buttons and 40-character labels measured 14.4K; pumps, lights and sensors add to that
 #define JSON_CONFIG_BUFFER_SIZE 24576
-#define JSON_SIMULATOR_SIZE 2048
+#define JSON_SIMULATOR_SIZE 6272
 
 #define JSON_MQTT_MSG_SIZE 100
 

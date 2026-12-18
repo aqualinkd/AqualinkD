@@ -1,0 +1,2438 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>AqualinkD Touch Simulator</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black" />
+  <link href="aqualinkd.png" rel="apple-touch-icon" />
+  <link href="aqualinkd.png" rel="icon" />
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 10px;
+      font-family: -apple-system, BlinkMacSystemFont, "Helvetica Neue", Helvetica, Arial, sans-serif;
+      background-color: #ffffff;
+      color: #f4f7fb;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .wrapper {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      width: 100%;
+    }
+
+    .sim-shell {
+      width: 100%;
+      max-width: 820px;
+      background: linear-gradient(180deg, #1b3a66 0%, #0e2240 100%);
+      border-radius: 16px;
+      box-shadow: 0 14px 36px rgba(9, 24, 46, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.16);
+      border: 1px solid #2c5286;
+      overflow: hidden;
+      position: relative;
+      user-select: none;
+    }
+
+    .sim-topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 12px 20px;
+      background: linear-gradient(180deg, #275188 0%, #173760 100%);
+      border-bottom: 1px solid rgba(255, 255, 255, 0.14);
+      min-height: 48px;
+      gap: 12px;
+    }
+
+    .sim-title {
+      font-size: 18px;
+      font-weight: 600;
+      letter-spacing: 0.2px;
+      color: #ffffff;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .sim-topbar-right {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+
+    .sim-conn-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #64748b;
+      transition: background 0.2s ease, box-shadow 0.2s ease;
+    }
+
+    .sim-conn-dot.online {
+      background: #22c55e;
+      box-shadow: 0 0 8px rgba(34, 197, 94, 0.65);
+    }
+
+    .sim-conn-dot.error {
+      background: #ef4444;
+      box-shadow: 0 0 8px rgba(239, 68, 68, 0.65);
+    }
+
+    .sim-datetime {
+      font-size: 13px;
+      color: #d4e4f7;
+      white-space: nowrap;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .sim-banner {
+      display: none;
+      padding: 6px 18px;
+      font-size: 12px;
+      justify-content: space-between;
+      align-items: center;
+      background: rgba(0, 0, 0, 0.24);
+      color: #c2d6ee;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    }
+
+    body.debug-mode .sim-banner,
+    .sim-banner.visible {
+      display: flex;
+    }
+
+    #pageMeta {
+      display: none;
+    }
+
+    body.debug-mode #pageMeta {
+      display: inline;
+    }
+
+    .sim-banner.error {
+      background: #991b1b;
+      color: #ffffff;
+      font-weight: 600;
+    }
+
+    .sim-stage {
+      min-height: 368px;
+      padding: 18px;
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+    }
+
+    .sim-waiting {
+      text-align: center;
+      padding: 64px 20px;
+      color: #e2ecf8;
+    }
+
+    .sim-waiting-sub {
+      margin-top: 8px;
+      font-size: 12px;
+      color: #9bb7d9;
+    }
+
+    .sim-waiting .spinner {
+      width: 36px;
+      height: 36px;
+      border: 3px solid rgba(255, 255, 255, 0.18);
+      border-top-color: #60a5fa;
+      border-radius: 50%;
+      margin: 0 auto 16px;
+      animation: spin 0.9s linear infinite;
+    }
+
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    .sim-navbar {
+      display: grid;
+      grid-template-columns: repeat(6, 1fr);
+      gap: 8px;
+      padding: 10px 14px 12px;
+      background: linear-gradient(180deg, #0f223f 0%, #09162a 100%);
+      border-top: 1px solid rgba(255, 255, 255, 0.14);
+    }
+
+    .sim-navbar.waiting .nav-btn {
+      opacity: 0.45;
+      pointer-events: none;
+    }
+
+    .nav-btn {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      padding: 9px 4px;
+      border-radius: 10px;
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      background: linear-gradient(180deg, #285085 0%, #18355d 100%);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
+      color: #edf4ff;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: transform 0.08s ease, background 0.14s ease, border-color 0.14s ease, opacity 0.16s ease;
+    }
+
+    .nav-btn:hover { background: linear-gradient(180deg, #3465a4 0%, #214779 100%); }
+    .nav-btn:active { transform: scale(0.97); }
+    .nav-btn.active {
+      background: linear-gradient(180deg, #3b76be 0%, #245391 100%);
+      border-color: rgba(147, 197, 253, 0.72);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25), 0 0 12px rgba(59, 130, 246, 0.28);
+    }
+    .nav-btn svg { width: 20px; height: 20px; fill: currentColor; }
+
+    /* Home screen */
+    .home-temps {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 14px;
+      margin-bottom: 22px;
+    }
+
+    .temp-card {
+      background: linear-gradient(180deg, rgba(255, 255, 255, 0.11) 0%, rgba(255, 255, 255, 0.05) 100%);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12);
+      border-radius: 12px;
+      padding: 16px 12px;
+      text-align: center;
+      min-height: 96px;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+    }
+
+    .temp-label {
+      font-size: 11px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: #b7cde8;
+      margin-bottom: 6px;
+      min-height: 15px;
+    }
+
+    .temp-value {
+      font-size: 36px;
+      font-weight: 700;
+      letter-spacing: -0.5px;
+      font-variant-numeric: tabular-nums;
+      color: #ffffff;
+      min-height: 42px;
+    }
+
+    .home-grid {
+      display: grid;
+      grid-template-columns: repeat(8, 1fr);
+      gap: 9px;
+    }
+
+    .home-btn {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: flex-start;
+      padding: 11px 5px;
+      min-height: 124px;
+      border-radius: 11px;
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      background: linear-gradient(180deg, #295084 0%, #18345a 100%);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
+      color: #ffffff;
+      font-size: 11px;
+      font-weight: 600;
+      text-align: center;
+      cursor: pointer;
+      line-height: 1.25;
+      gap: 7px;
+      transition: transform 0.08s ease, background 0.14s ease, box-shadow 0.14s ease;
+    }
+
+    .home-btn:hover { background: linear-gradient(180deg, #3464a3 0%, #204576 100%); }
+    .home-btn:active { transform: scale(0.97); }
+    .home-btn.state-on {
+      background: linear-gradient(180deg, #16a34a 0%, #15803d 100%);
+      border-color: #86efac;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 0 14px rgba(34, 197, 94, 0.32);
+    }
+    .home-btn.state-enabled {
+      background: linear-gradient(180deg, #d97706 0%, #b45309 100%);
+      border-color: #fde68a;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2), 0 0 14px rgba(245, 158, 11, 0.3);
+    }
+    .home-btn.state-blank {
+      opacity: 0.22;
+      cursor: default;
+      pointer-events: none;
+    }
+    .home-btn .icon-wrap {
+      width: 44px;
+      height: 44px;
+      border-radius: 50%;
+      background: rgba(0, 0, 0, 0.22);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .home-btn svg { width: 26px; height: 26px; fill: currentColor; }
+
+    /* Standard Touch Buttons */
+    .touch-btn {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 10px 12px;
+      min-height: 54px;
+      border-radius: 10px;
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      background: linear-gradient(180deg, #305d98 0%, #1e406e 100%);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
+      color: #ffffff;
+      font-size: 14px;
+      font-weight: 600;
+      text-align: center;
+      cursor: pointer;
+      line-height: 1.25;
+      transition: transform 0.08s ease, filter 0.12s ease, box-shadow 0.14s ease;
+    }
+
+    .touch-btn:hover { filter: brightness(1.1); }
+    .touch-btn:active { transform: scale(0.98); }
+    .touch-btn.state-on {
+      background: linear-gradient(180deg, #16a34a 0%, #15803d 100%);
+      border-color: #86efac;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 0 12px rgba(34, 197, 94, 0.28);
+    }
+    .touch-btn.state-enabled {
+      background: linear-gradient(180deg, #d97706 0%, #b45309 100%);
+      border-color: #fde68a;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2), 0 0 12px rgba(245, 158, 11, 0.26);
+    }
+    .touch-btn.state-blank {
+      opacity: 0.18;
+      cursor: default;
+      pointer-events: none;
+    }
+    .touch-btn .sub {
+      font-size: 14px;
+      font-weight: 600;
+      color: #ffffff;
+      margin-top: 1px;
+    }
+    .touch-btn.sub-dark .sub {
+      font-size: 12px;
+      color: #fef08a;
+      font-weight: 700;
+      margin-top: 3px;
+    }
+
+    /* Devices screen */
+    .devices-wrap {
+      display: grid;
+      grid-template-columns: 1fr 58px;
+      gap: 10px;
+      align-items: center;
+    }
+
+    .devices-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      grid-template-rows: repeat(5, 52px);
+      grid-auto-flow: column;
+      gap: 8px;
+    }
+
+    .dev-btn {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 10px;
+      border-radius: 8px;
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      background: linear-gradient(180deg, #2b548a 0%, #1b3a63 100%);
+      color: #ffffff;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      gap: 8px;
+    }
+
+    .dev-btn:hover { filter: brightness(1.12); }
+    .dev-btn.state-on {
+      background: linear-gradient(180deg, #16a34a 0%, #15803d 100%);
+      border-color: #86efac;
+    }
+    .dev-btn.state-enabled {
+      background: linear-gradient(180deg, #d97706 0%, #b45309 100%);
+      border-color: #fde68a;
+    }
+    .dev-btn.state-blank {
+      opacity: 0.14;
+      cursor: default;
+      pointer-events: none;
+    }
+    .dev-badge {
+      padding: 3px 7px;
+      border-radius: 5px;
+      background: rgba(0, 0, 0, 0.28);
+      font-size: 11px;
+      min-width: 38px;
+      text-align: center;
+    }
+
+    .dir-col {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .dir-btn {
+      height: 54px;
+      border-radius: 8px;
+      border: 1px solid rgba(255, 255, 255, 0.24);
+      background: linear-gradient(180deg, #32619e 0%, #1e4270 100%);
+      color: #ffffff;
+      font-size: 20px;
+      font-weight: 700;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .dir-btn.disabled {
+      opacity: 0.18;
+      cursor: default;
+      pointer-events: none;
+    }
+
+    /* Grids */
+    .grid-3x3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+    .grid-2x3 { display: grid; grid-template-columns: repeat(2, 1fr); grid-template-rows: repeat(3, 80px); grid-auto-flow: column; gap: 12px; }
+    .grid-4x3 { display: grid; grid-template-columns: repeat(4, 1fr); grid-template-rows: repeat(3, 76px); grid-auto-flow: column; gap: 10px; }
+    .grid-5x3 { display: grid; grid-template-columns: repeat(5, 1fr); grid-template-rows: repeat(3, 94px); grid-auto-flow: column; gap: 10px; }
+    .grid-4x6 { display: grid; grid-template-columns: repeat(4, 1fr); grid-template-rows: repeat(6, 36px); grid-auto-flow: column; gap: 6px; }
+
+    .sys-setup-wrap {
+      display: grid;
+      grid-template-columns: 44px 1fr 44px;
+      gap: 10px;
+      align-items: center;
+    }
+
+    /* Status lines */
+    .status-cols-1 {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      max-width: 520px;
+      margin: 0 auto;
+      width: 100%;
+    }
+    .status-cols-2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      grid-template-rows: repeat(9, auto);
+      grid-auto-flow: column;
+      gap: 6px 24px;
+      padding: 4px 14px;
+    }
+    .status-line {
+      font-size: 14px;
+      color: #e6f0fc;
+      min-height: 22px;
+      padding: 3px 8px;
+      text-align: center;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    }
+
+    /* Two-pane layouts (controls + keypad or list + list/controls) */
+    .split-pane {
+      display: grid;
+      grid-template-columns: 1fr 270px;
+      gap: 16px;
+      align-items: start;
+    }
+
+    .split-even {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+      align-items: start;
+    }
+
+    /* List panel */
+    .list-box {
+      background: #f8fafc;
+      color: #0f172a;
+      border-radius: 10px;
+      border: 1px solid #cbd5e1;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .list-header {
+      background: #dbeafe;
+      color: #1e3a8a;
+      font-weight: 700;
+      font-size: 13px;
+      padding: 8px 12px;
+      border-bottom: 1px solid #bfdbfe;
+      display: flex;
+      justify-content: space-between;
+    }
+
+    .list-rows {
+      min-height: 196px;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .list-row {
+      padding: 6px 12px;
+      min-height: 28px;
+      border-bottom: 1px solid #e2e8f0;
+      font-size: 13px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      cursor: pointer;
+    }
+
+    .list-row.readonly { cursor: default; }
+    .list-row:not(.readonly):hover { background: #eff6ff; }
+    .list-row.selected {
+      background: #2563eb !important;
+      color: #ffffff;
+      font-weight: 600;
+    }
+
+    .list-row-cols {
+      display: grid;
+      width: 100%;
+      gap: 6px;
+      align-items: center;
+    }
+
+    .list-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      padding: 8px;
+      background: #e2e8f0;
+      border-top: 1px solid #cbd5e1;
+      justify-content: center;
+    }
+
+    .list-actions .mini-btn {
+      flex: 1 1 auto;
+      min-width: 64px;
+      padding: 8px 10px;
+      border-radius: 7px;
+      border: 1px solid #94a3b8;
+      background: linear-gradient(180deg, #ffffff 0%, #e2e8f0 100%);
+      color: #0f172a;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .list-actions .mini-btn:hover { background: #ffffff; }
+    .list-actions .mini-btn.state-on {
+      background: #16a34a;
+      color: #ffffff;
+      border-color: #15803d;
+    }
+
+    /* Keypad */
+    .keypad-panel {
+      background: rgba(255, 255, 255, 0.08);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      border-radius: 10px;
+      padding: 12px;
+    }
+
+    .keypad-display-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+
+    .keypad-label {
+      font-size: 12px;
+      color: #cfe0f5;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+
+    .keypad-input {
+      flex: 1;
+      background: #ffffff;
+      color: #0f172a;
+      border-radius: 6px;
+      padding: 6px 10px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 16px;
+      font-weight: 700;
+      text-align: right;
+      min-height: 32px;
+      border: 1px solid #94a3b8;
+    }
+
+    .ampm-btn {
+      padding: 6px 10px;
+      border-radius: 6px;
+      border: 1px solid #93c5fd;
+      background: #2563eb;
+      color: #ffffff;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+      min-width: 46px;
+    }
+
+    .keypad-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 7px;
+    }
+
+    .kp-key {
+      height: 46px;
+      border-radius: 8px;
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      background: linear-gradient(180deg, #33629f 0%, #1f4372 100%);
+      color: #ffffff;
+      font-size: 17px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .kp-key:hover { filter: brightness(1.14); }
+    .kp-key.kp-clear { background: linear-gradient(180deg, #b91c1c 0%, #991b1b 100%); font-size: 13px; }
+    .kp-key.kp-enter { background: linear-gradient(180deg, #16a34a 0%, #15803d 100%); font-size: 13px; }
+
+    /* QWERTY keyboard (Screen 51) */
+    .qwerty-wrap {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      align-items: center;
+    }
+    .qwerty-row {
+      display: flex;
+      gap: 6px;
+      justify-content: center;
+      flex-wrap: nowrap;
+    }
+    .qw-key {
+      min-width: 54px;
+      height: 42px;
+      padding: 0 10px;
+      border-radius: 7px;
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      background: linear-gradient(180deg, #33629f 0%, #1f4372 100%);
+      color: #ffffff;
+      font-size: 15px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .qw-key:hover { filter: brightness(1.14); }
+    .qw-key.wide { min-width: 92px; font-size: 13px; }
+    .qw-key.save { background: linear-gradient(180deg, #16a34a 0%, #15803d 100%); }
+    .qw-key.danger { background: linear-gradient(180deg, #b91c1c 0%, #991b1b 100%); }
+
+    /* Color swatches (Screen 72) */
+    .color-btn {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding: 8px 6px;
+      border-radius: 10px;
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      background: rgba(255, 255, 255, 0.08);
+      color: #ffffff;
+      font-size: 12px;
+      font-weight: 600;
+      text-align: center;
+      cursor: pointer;
+    }
+    .color-btn:hover { background: rgba(255, 255, 255, 0.16); }
+    .color-btn.state-blank { opacity: 0.15; pointer-events: none; }
+    .color-swatch {
+      width: 36px;
+      height: 36px;
+      border-radius: 50%;
+      border: 2px solid rgba(255, 255, 255, 0.65);
+    }
+
+    /* Tables (VSP 45, 47, Maintain Temp 8, Lockouts 33) */
+    .table-scroll {
+      width: 100%;
+      overflow-x: auto;
+    }
+    .data-table {
+      width: 100%;
+      height: 1px;
+      border-collapse: separate;
+      border-spacing: 4px;
+      font-size: 12px;
+    }
+    .data-table th {
+      color: #cfe0f5;
+      font-weight: 700;
+      padding: 4px 6px;
+      text-align: center;
+    }
+    .data-table td {
+      padding: 0;
+      height: 100%;
+    }
+    .cell-btn {
+      width: 100%;
+      height: 100%;
+      min-height: 36px;
+      padding: 5px 6px;
+      border-radius: 6px;
+      border: 1px solid #94a3b8;
+      background: #f8fafc;
+      color: #0f172a;
+      font-size: 12px;
+      font-weight: 600;
+      line-height: 1.2;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      cursor: pointer;
+    }
+    .cell-btn:hover { background: #dbeafe; }
+    .cell-btn.state-blank {
+      opacity: 0.22;
+      cursor: default;
+      pointer-events: none;
+    }
+
+    .vsp-speed-wrap {
+      display: grid;
+      grid-template-columns: 1fr 164px;
+      gap: 12px;
+      align-items: center;
+    }
+    .vsp-speed-side {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    /* Schedule run days */
+    .rundays-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 6px;
+      margin-bottom: 8px;
+    }
+    .rundays-wide {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 6px;
+      margin-bottom: 8px;
+    }
+
+    /* Modal Dialog (0x2C) */
+    .dialog-backdrop {
+      position: absolute;
+      inset: 0;
+      background: rgba(5, 12, 24, 0.72);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 50;
+      padding: 16px;
+    }
+    .dialog-backdrop.visible { display: flex; }
+    .dialog-card {
+      width: 100%;
+      max-width: 480px;
+      background: #f8fafc;
+      color: #0f172a;
+      border-radius: 12px;
+      box-shadow: 0 18px 40px rgba(0, 0, 0, 0.45);
+      overflow: hidden;
+      border: 2px solid #3b82f6;
+    }
+    .dialog-card.type-error { border-color: #dc2626; }
+    .dialog-card.type-warning { border-color: #d97706; }
+    .dialog-card.type-confirm { border-color: #16a34a; }
+
+    .dialog-head {
+      padding: 10px 16px;
+      font-weight: 700;
+      font-size: 15px;
+      color: #ffffff;
+      background: #2563eb;
+    }
+    .dialog-card.type-error .dialog-head { background: #dc2626; }
+    .dialog-card.type-warning .dialog-head { background: #d97706; }
+    .dialog-card.type-confirm .dialog-head { background: #16a34a; }
+
+    .dialog-body {
+      padding: 20px 18px;
+      font-size: 15px;
+      line-height: 1.45;
+      text-align: center;
+    }
+    .dialog-actions {
+      display: flex;
+      gap: 10px;
+      justify-content: center;
+      padding: 0 18px 18px;
+    }
+    .dialog-btn {
+      min-width: 96px;
+      padding: 10px 16px;
+      border-radius: 8px;
+      border: 1px solid #1d4ed8;
+      background: linear-gradient(180deg, #3b82f6 0%, #2563eb 100%);
+      color: #ffffff;
+      font-size: 14px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .dialog-btn:hover { filter: brightness(1.08); }
+
+    /* Footer & Debug Drawer (packet log shown only with ?debug=1) */
+    .sim-footer {
+      width: 100%;
+      max-width: 820px;
+      margin-top: 8px;
+      color: #475569;
+      font-size: x-small;
+      line-height: 1.35;
+    }
+    .sim-footer-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 10px;
+      padding: 2px 4px;
+    }
+    .debug-toggle {
+      display: none;
+      cursor: pointer;
+      color: #1d4ed8;
+      text-decoration: underline;
+      background: none;
+      border: none;
+      font-size: 12px;
+      padding: 0;
+    }
+    body.debug-mode .debug-toggle { display: inline; }
+    .debug-log {
+      display: none;
+      margin-top: 6px;
+      background: #0f172a;
+      color: #e2e8f0;
+      border-radius: 8px;
+      padding: 8px 10px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 11px;
+      max-height: 180px;
+      overflow-y: auto;
+      white-space: pre-wrap;
+    }
+    .debug-log.open { display: block; }
+
+    @media (max-width: 720px) {
+      .sim-stage { padding: 12px 10px; }
+      .home-grid { grid-template-columns: repeat(4, 1fr); }
+      .split-pane, .split-even { grid-template-columns: 1fr; }
+      .devices-grid { grid-template-columns: repeat(2, 1fr); grid-auto-flow: row; grid-template-rows: auto; }
+      .grid-4x3 { grid-template-columns: repeat(2, 1fr); grid-auto-flow: row; grid-template-rows: auto; }
+      .sys-setup-wrap { grid-template-columns: 34px 1fr 34px; gap: 6px; }
+      .touch-btn { font-size: 13px; padding: 8px 6px; }
+      .vsp-speed-wrap { grid-template-columns: 1fr; }
+      .vsp-speed-side { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+    }
+  </style>
+</head>
+<body onload="init();">
+  <div class="wrapper">
+  <div class="sim-shell">
+    <div class="sim-topbar">
+      <div class="sim-title" id="pageTitle">AquaLink Touch</div>
+      <div class="sim-topbar-right">
+        <div class="sim-datetime" id="pageDatetime">&nbsp;</div>
+        <span class="sim-conn-dot" id="connDot" title="Connecting"></span>
+      </div>
+    </div>
+    <div class="sim-banner" id="statusBanner">
+      <span id="statusText">Connecting...</span>
+      <span id="pageMeta"></span>
+    </div>
+
+    <div class="sim-stage" id="screenStage">
+      <div class="sim-waiting">
+        <div class="spinner"></div>
+        <div id="waitingMsg">Connecting to pool controller...</div>
+        <div class="sim-waiting-sub" id="waitingSub">Initial connection may take up to a minute.</div>
+      </div>
+    </div>
+
+    <div class="sim-navbar waiting" id="simNavbar">
+      <button class="nav-btn" data-nav-page="1" onclick="sendNav(1)">
+        <svg viewBox="0 0 24 24"><path d="M12 3 3 10.5V21h6v-6h6v6h6V10.5L12 3z"/></svg>
+        Home
+      </button>
+      <button class="nav-btn" data-nav-page="15" onclick="sendNav(2)">
+        <svg viewBox="0 0 24 24"><path d="M3 6h18v2H3V6zm0 5h18v2H3v-2zm0 5h18v2H3v-2z"/></svg>
+        Menu
+      </button>
+      <button class="nav-btn" data-nav-page="77" onclick="sendNav(3)">
+        <svg viewBox="0 0 24 24"><path d="M13 2L4 14h6l-1 8 9-12h-6l1-8z"/></svg>
+        OneTouch
+      </button>
+      <button class="nav-btn" data-nav-page="12" onclick="sendNav(4)">
+        <svg viewBox="0 0 24 24"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm0 16a1.25 1.25 0 1 1 0-2.5A1.25 1.25 0 0 1 12 18zm1.5-5.6c-.7.5-.9.9-.9 1.6h-1.8c0-1.3.5-2.1 1.5-2.8.8-.5 1.2-1 1.2-1.7 0-.9-.7-1.5-1.6-1.5-1 0-1.6.6-1.7 1.6H8.4C8.5 7.5 10 6.2 12 6.2c2 0 3.5 1.3 3.5 3.1 0 1.4-.7 2.3-2 3.1z"/></svg>
+        Help
+      </button>
+      <button class="nav-btn" onclick="sendNav(5)">
+        <svg viewBox="0 0 24 24"><path d="M20 11H7.8l5.6-5.6L12 4l-8 8 8 8 1.4-1.4L7.8 13H20v-2z"/></svg>
+        Back
+      </button>
+      <button class="nav-btn" data-nav-page="91" onclick="sendNav(6)">
+        <svg viewBox="0 0 24 24"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm1 15h-2v-6h2v6zm0-8h-2V7h2v2z"/></svg>
+        Status
+      </button>
+    </div>
+
+    <div class="dialog-backdrop" id="dialogBackdrop">
+      <div class="dialog-card" id="dialogCard">
+        <div class="dialog-head" id="dialogTitle">Information</div>
+        <div class="dialog-body" id="dialogBody"></div>
+        <div class="dialog-actions" id="dialogActions"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="sim-footer">
+    <div class="sim-footer-bar">
+      <span id="versionInfo">&nbsp;</span>
+      <div>
+        <button class="debug-toggle" onclick="toggleDebug()">Toggle RS-485 Packet Log</button>
+      </div>
+    </div>
+    <div class="debug-log" id="debugLog"></div>
+  </div>
+  </div>
+
+  <script type="text/javascript">
+    'use strict';
+
+    const DEBUG_MODE = (function () {
+      try {
+        const v = new URLSearchParams(window.location.search).get('debug');
+        return v === '1' || v === 'true';
+      } catch (e) {
+        return false;
+      }
+    })();
+
+    const PKT_DEST = 2;
+    const PKT_CMD  = 3;
+
+    const CMD_PROBE             = 0x00;
+    const CMD_IAQ_PAGE_START    = 0x23;
+    const CMD_IAQ_PAGE_BUTTON   = 0x24;
+    const CMD_IAQ_PAGE_MSG      = 0x25;
+    const CMD_IAQ_TABLE_MSG     = 0x26;
+    const CMD_IAQ_PAGE_END      = 0x28;
+    const CMD_IAQ_STARTUP       = 0x29;
+    const CMD_IAQ_MSG_LONG      = 0x2C;
+    const CMD_IAQ_TITLE_MESSAGE = 0x2D;
+    const CMD_IAQ_POLL          = 0x30;
+    const CMD_IAQ_CTRL_READY    = 0x31;
+    const CMD_IAQ_LIST_HL       = 0x40;
+    const CMD_IAQ_LIST_CLEAR    = 0x41;
+
+    const SCREEN_NAMES = {
+      1: 'Home',
+      5: 'Customize Home',
+      8: 'Maintain Temp',
+      9: 'Product Info',
+      10: 'Devices',
+      11: 'Device Run Time',
+      12: 'Help',
+      13: 'Help Sensors',
+      14: 'Help Errors',
+      15: 'Menu',
+      16: 'Assign JVAs',
+      17: 'Freeze Protect',
+      18: 'Program Group',
+      20: 'System Setup',
+      21: 'Dimmer Setup',
+      22: 'OneTouch Setup',
+      23: 'OneTouch Setup',
+      24: 'OneTouch Setup',
+      25: 'Dusk Setup',
+      26: 'Dusk Setup',
+      27: 'Dusk Setup',
+      28: 'All Off Setup',
+      29: 'Boost Hours Setup',
+      30: 'VSP Adjust / Set Speed',
+      32: 'Temperature Calibrate',
+      33: 'Lockout / Password Status',
+      34: 'Password',
+      35: 'Sprinkler Operation',
+      36: 'Sprinkler Operation',
+      37: 'Sprinkler Setup',
+      38: 'Sprinkler Set Duration',
+      39: 'Sprinkler Start Time',
+      40: 'Schedule',
+      41: 'Schedule Time',
+      42: 'Equipment Status',
+      43: 'Dusk Setup Off Time',
+      44: 'Assign Devices',
+      45: 'VSP Setup',
+      46: 'VSP Speed Setup',
+      47: 'VSP Speed Setup',
+      48: 'Set Chlorine Production',
+      49: 'InterLink Setup',
+      50: 'Label Auxiliaries',
+      51: 'Custom Label',
+      52: 'General Labels',
+      53: 'Devices',
+      54: 'Devices',
+      55: 'Seasonal Adjust',
+      56: 'Schedule - Select Circuit',
+      57: 'Set Temperature',
+      58: 'Spa Remotes Setup',
+      59: 'Spa Remote Buttons',
+      60: 'Dimmer Adjust',
+      61: 'Color Light Setup',
+      62: 'Color Light Assign Aux',
+      63: 'AquaPure Boost',
+      64: 'Select VSP',
+      65: 'VSP Application',
+      66: 'VSP Speed Label',
+      67: 'Assign VSP',
+      69: 'Assign Speed',
+      70: 'Set RPM',
+      71: 'VSP Set Priming',
+      72: 'Set Colors',
+      73: 'System Setup',
+      74: 'System Setup',
+      75: 'Set Date / Time',
+      76: 'Program Auto Switch',
+      77: 'OneTouch',
+      78: 'Set Date / Time',
+      79: 'Product Info',
+      80: 'Clear Memory',
+      81: 'Devices',
+      82: 'Devices',
+      85: 'ChemLink',
+      86: 'ChemLink',
+      87: 'ChemLink',
+      89: 'Heat Pump',
+      90: 'Heat Pump Status',
+      91: 'Equipment Status',
+      92: 'Light Labels',
+      93: 'Water Feature Labels',
+      94: 'System Notice',
+      104: 'Cover-Pools Setup',
+      105: 'Smart JVA Setup',
+      106: 'Variable Flow Adjustment'
+    };
+
+    const MONTH_NAMES = [
+      '', 'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+      'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'
+    ];
+    const DAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+
+    const COLOR_SWATCHES = [
+      '#ffffff', '#38bdf8', '#2563eb', '#1d4ed8', '#6366f1',
+      '#a855f7', '#ec4899', '#ef4444', '#f97316', '#eab308',
+      '#22c55e', '#14b8a6', '#06b6d4', '#8b5cf6', '#f43f5e',
+      '#84cc16', '#f59e0b'
+    ];
+
+    const utf8Decoder = (typeof TextDecoder !== 'undefined') ? new TextDecoder('utf-8') : null;
+
+    let ws = null;
+    let keepAlive = true;
+    let reconnectTimer = null;
+    let renderRafId = null;
+    let simDeviceId = null;
+
+    const state = {
+      pageId: null,
+      title: 'AquaLink Touch',
+      panelLabel: '',
+      pages: {},     // pageId -> { buttons: {}, messages: {}, lists: {} }
+      buttons: {},   // active page buttons reference
+      messages: {},  // active page messages reference
+      lists: {},     // active page lists reference
+      editState: {}, // msgIdx -> { value, fresh }
+      qwertyShift: true,
+      qwertyNum: false,
+      debugOpen: false,
+      debugLines: []
+    };
+
+    function getPageBucket(pageId) {
+      if (!state.pages[pageId]) {
+        state.pages[pageId] = { buttons: {}, messages: {}, lists: {} };
+      }
+      return state.pages[pageId];
+    }
+
+    function resetAllPages() {
+      if (renderRafId !== null) {
+        cancelAnimationFrame(renderRafId);
+        renderRafId = null;
+      }
+      state.pageId = null;
+      state.pages = {};
+      state.buttons = {};
+      state.messages = {};
+      state.lists = {};
+      state.editState = {};
+    }
+
+    function scheduleFlushRender() {
+      if (renderRafId !== null) return;
+      renderRafId = requestAnimationFrame(function () {
+        renderRafId = null;
+        renderCurrentPage();
+      });
+    }
+
+    function escapeHtml(str) {
+      if (str == null) return '';
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function decodeBytes(bytes) {
+      if (!bytes.length) return '';
+      if (utf8Decoder) {
+        try {
+          return utf8Decoder.decode(new Uint8Array(bytes));
+        } catch (e) { /* fallback */ }
+      }
+      let out = '';
+      for (let i = 0; i < bytes.length; i++) out += String.fromCharCode(bytes[i]);
+      return out;
+    }
+
+    function decodeNullStrings(dec, startIdx) {
+      const endIdx = Math.max(startIdx, dec.length - 3);
+      const parts = [];
+      let cur = [];
+      for (let i = startIdx; i < endIdx; i++) {
+        if (dec[i] === 0) {
+          parts.push(decodeBytes(cur));
+          cur = [];
+        } else {
+          cur.push(dec[i]);
+        }
+      }
+      if (cur.length > 0) parts.push(decodeBytes(cur));
+      return parts;
+    }
+
+    function hexByte(b) {
+      return '0x' + Number(b).toString(16).padStart(2, '0');
+    }
+
+    function logDebug(line) {
+      const ts = new Date().toTimeString().slice(0, 8);
+      state.debugLines.push(ts + ' ' + line);
+      if (state.debugLines.length > 150) state.debugLines.shift();
+      if (state.debugOpen) {
+        const el = document.getElementById('debugLog');
+        el.textContent = state.debugLines.join('\n');
+        el.scrollTop = el.scrollHeight;
+      }
+    }
+
+    function toggleDebug() {
+      state.debugOpen = !state.debugOpen;
+      const el = document.getElementById('debugLog');
+      el.classList.toggle('open', state.debugOpen);
+      if (state.debugOpen) {
+        el.textContent = state.debugLines.join('\n');
+        el.scrollTop = el.scrollHeight;
+      }
+    }
+
+    function setBanner(text, isError, forceVisible) {
+      const banner = document.getElementById('statusBanner');
+      document.getElementById('statusText').textContent = text;
+      banner.classList.toggle('error', !!isError);
+      banner.classList.toggle('visible', !!(isError || forceVisible));
+    }
+
+    function setConnState(mode) {
+      const dot = document.getElementById('connDot');
+      if (!dot) return;
+      dot.classList.remove('online', 'error');
+      if (mode === 'online') {
+        dot.classList.add('online');
+        dot.title = DEBUG_MODE && simDeviceId !== null ? ('Connected (' + hexByte(simDeviceId) + ')') : 'Connected';
+      } else if (mode === 'error') {
+        dot.classList.add('error');
+        dot.title = 'Disconnected';
+      } else {
+        dot.title = 'Connecting...';
+      }
+    }
+
+    function updateNavbarState() {
+      const nav = document.getElementById('simNavbar');
+      if (!nav) return;
+      const ready = (state.pageId !== null || simDeviceId !== null);
+      nav.classList.toggle('waiting', !ready);
+      const btns = nav.querySelectorAll('.nav-btn[data-nav-page]');
+      for (let i = 0; i < btns.length; i++) {
+        const p = Number(btns[i].getAttribute('data-nav-page'));
+        btns[i].classList.toggle('active', state.pageId === p);
+      }
+    }
+
+    function setPageTitle(text) {
+      document.getElementById('pageTitle').textContent = text || 'AquaLink Touch';
+    }
+
+    function get_appropriate_ws_url() {
+      const pcol = (window.location.protocol === 'https:') ? 'wss://' : 'ws://';
+      let path = window.location.pathname;
+      if (/\.html?$/i.test(path)) {
+        path = path.replace(/[^/]*$/, '');
+      } else if (!path.endsWith('/')) {
+        path += '/';
+      }
+      return pcol + window.location.host + path;
+    }
+
+    function sendCmd(code) {
+      if (!ws || ws.readyState !== WebSocket.OPEN) return;
+      logDebug('TX cmd=' + code + ' (' + hexByte(code) + ')');
+      ws.send(JSON.stringify({ uri: 'simcmd', value: Number(code) }));
+    }
+
+    function sendText(text) {
+      if (!ws || ws.readyState !== WebSocket.OPEN) return;
+      logDebug('TX text="' + text + '"');
+      ws.send(JSON.stringify({ uri: 'simtext', value: String(text) }));
+    }
+
+    function sendNav(code) {
+      if (state.pageId === null && simDeviceId === null) return;
+      hideDialog();
+      sendCmd(code);
+    }
+
+    function showWaitingScreen(msg, sub) {
+      const stage = document.getElementById('screenStage');
+      if (!stage) return;
+      stage.innerHTML = '<div class="sim-waiting">' +
+        '<div class="spinner"></div>' +
+        '<div id="waitingMsg">' + escapeHtml(msg) + '</div>' +
+        '<div class="sim-waiting-sub" id="waitingSub">' + escapeHtml(sub || '') + '</div>' +
+      '</div>';
+    }
+
+    function startWebsockets() {
+      clearTimeout(reconnectTimer);
+      if (ws && (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING)) {
+        return;
+      }
+      keepAlive = true;
+      setConnState('connecting');
+      setBanner('Connecting to AqualinkD...', false, false);
+      ws = new WebSocket(get_appropriate_ws_url());
+
+      ws.onopen = function () {
+        resetAllPages();
+        simDeviceId = null;
+        setConnState('connecting');
+        updateNavbarState();
+        setBanner(
+          DEBUG_MODE ? 'Connected — waiting for RS-485 probe on 0x30-0x33...' : 'Connecting to pool controller...',
+          false,
+          false
+        );
+        showWaitingScreen(
+          DEBUG_MODE ? 'Waiting for RS-485 probe on 0x30\u20130x33...' : 'Connecting to pool controller...',
+          'Initial connection may take up to a minute.'
+        );
+        ws.send(JSON.stringify({ uri: 'simulator/iaqtouch' }));
+      };
+
+      ws.onmessage = function (ev) {
+        let data;
+        try {
+          data = JSON.parse(ev.data);
+        } catch (e) {
+          return;
+        }
+        if (data.type === 'simpacket') {
+          handleSimPacket(data);
+        } else if (data.type === 'status') {
+          handleStatus(data);
+        }
+      };
+
+      ws.onclose = function () {
+        setConnState('error');
+        if (keepAlive) {
+          setBanner('Connection lost — reconnecting...', true, true);
+          reconnectTimer = setTimeout(startWebsockets, 4000);
+        }
+      };
+
+      ws.onerror = function () {
+        setConnState('error');
+        setBanner('Connection error', true, true);
+      };
+    }
+
+    function stopWebsockets() {
+      keepAlive = false;
+      clearTimeout(reconnectTimer);
+      if (ws) {
+        ws.close();
+        ws = null;
+      }
+    }
+
+    function handleStatus(data) {
+      const el = document.getElementById('versionInfo');
+      const panel = ((data.panel_type || '') + ' ' + (data.version || '')).trim();
+      el.innerHTML = 'AqualinkD ' + escapeHtml(data.aqualinkd_version || '') + (panel ? '<br />' + escapeHtml(panel) : '');
+      if (data.panel_type && data.panel_type.startsWith('PDA')) {
+        setBanner('Note: PDA-only panels may have limited AquaLink Touch screens', false, true);
+      }
+    }
+
+    function formatPanelDatetime(month, day, year2, hour, minute) {
+      if (!month || month > 12 || !day || day > 31) return '';
+      const year = 2000 + year2;
+      const d = new Date(year, month - 1, day);
+      const dow = DAY_NAMES[d.getDay()] || '';
+      const ampm = hour >= 12 ? 'PM' : 'AM';
+      let h12 = hour % 12;
+      if (h12 === 0) h12 = 12;
+      const mm = String(minute).padStart(2, '0');
+      return dow + ' ' + MONTH_NAMES[month] + ' ' + day + ', ' + year + '  ' + h12 + ':' + mm + ' ' + ampm;
+    }
+
+    function handleSimPacket(data) {
+      if (data.simtype !== 'iaqtouch') {
+        setBanner('Another simulator (' + data.simtype + ') is currently active', true, true);
+        return;
+      }
+      const dec = data.dec;
+      if (!dec || dec.length < 7) return;
+
+      const dest = dec[PKT_DEST];
+      const cmd = dec[PKT_CMD];
+      if (simDeviceId !== dest) {
+        simDeviceId = dest;
+        setConnState('online');
+        setBanner('Active on RS-485 device ' + hexByte(dest), false, false);
+        updateNavbarState();
+      }
+
+      switch (cmd) {
+        case CMD_PROBE:
+        case CMD_IAQ_STARTUP: {
+          logDebug('RX ' + hexByte(cmd) + ' (' + (cmd === CMD_PROBE ? 'PROBE' : 'STARTUP') + ') dest=' + hexByte(dest));
+          resetAllPages();
+          updateNavbarState();
+          const w = document.getElementById('waitingMsg');
+          const wsSub = document.getElementById('waitingSub');
+          if (w) w.textContent = DEBUG_MODE ? ('Connected on ' + hexByte(dest) + ' \u2014 loading Home screen...') : 'Loading Home screen...';
+          if (wsSub) wsSub.textContent = '';
+          break;
+        }
+
+        case CMD_IAQ_PAGE_START: {
+          const pageId = dec[4];
+          logDebug('RX 0x23 PAGE_START page=' + pageId + ' (' + hexByte(pageId) + ') ' + (SCREEN_NAMES[pageId] || 'Unknown'));
+          enterPage(pageId);
+          break;
+        }
+
+        case CMD_IAQ_PAGE_BUTTON: {
+          const idx = dec[4];
+          const bState = dec[5];
+          const unk = dec[6];
+          const icon = dec[7];
+          const strs = decodeNullStrings(dec, 8);
+          const line1 = strs[0] || '';
+          const line2 = strs[1] || '';
+          logDebug('RX 0x24 BTN idx=' + idx + ' st=' + bState + ' ic=' + icon + ' "' + line1 + '" / "' + line2 + '"');
+          state.buttons[idx] = { state: bState, unknown: unk, icon: icon, line1: line1, line2: line2 };
+          scheduleFlushRender();
+          break;
+        }
+
+        case CMD_IAQ_PAGE_MSG: {
+          const idx = dec[4];
+          const text = decodeNullStrings(dec, 5)[0] || '';
+          logDebug('RX 0x25 MSG idx=' + idx + ' "' + text + '"');
+          state.messages[idx] = text;
+          state.editState[idx] = { value: text, fresh: true };
+          scheduleFlushRender();
+          break;
+        }
+
+        case CMD_IAQ_TABLE_MSG: {
+          const listIdx = dec[4];
+          const rowIdx = dec[5];
+          const text = decodeNullStrings(dec, 6)[0] || '';
+          logDebug('RX 0x26 LIST list=' + listIdx + ' row=' + rowIdx + ' "' + text.replace(/\t/g, ' | ') + '"');
+          if (!state.lists[listIdx]) state.lists[listIdx] = {};
+          const prevSel = state.lists[listIdx][rowIdx] ? state.lists[listIdx][rowIdx].selected : false;
+          state.lists[listIdx][rowIdx] = { text: text, selected: prevSel };
+          scheduleFlushRender();
+          break;
+        }
+
+        case CMD_IAQ_PAGE_END: {
+          logDebug('RX 0x28 PAGE_END ' + dec.slice(4, dec.length - 3).join(','));
+          if (dec.length >= 12) {
+            const dt = formatPanelDatetime(dec[4], dec[5], dec[6], dec[7], dec[8]);
+            if (dt) document.getElementById('pageDatetime').textContent = dt;
+          }
+          scheduleFlushRender();
+          break;
+        }
+
+        case CMD_IAQ_MSG_LONG: {
+          const dType = dec[4];
+          const strs = decodeNullStrings(dec, 6);
+          const msg = strs[0] || '';
+          const btns = [strs[1] || '', strs[2] || '', strs[3] || ''];
+          logDebug('RX 0x2C DIALOG type=' + dType + ' "' + msg + '" btns=' + JSON.stringify(btns));
+          if (msg === ' ' || msg === '') {
+            hideDialog();
+          } else {
+            showDialog(dType, msg, btns);
+          }
+          break;
+        }
+
+        case CMD_IAQ_TITLE_MESSAGE: {
+          const title = decodeNullStrings(dec, 4)[0] || '';
+          logDebug('RX 0x2D TITLE "' + title + '"');
+          if (state.pageId === 1) {
+            state.panelLabel = title;
+            if (title) setPageTitle(title);
+          } else if (title) {
+            state.title = title;
+            setPageTitle(title);
+          }
+          break;
+        }
+
+        case CMD_IAQ_LIST_HL: {
+          const listIdx = dec[4];
+          const rowIdx = dec[5];
+          const hl = dec[6];
+          logDebug('RX 0x40 LIST_HL list=' + listIdx + ' row=' + rowIdx + ' hl=' + hl);
+          if (!state.lists[listIdx]) state.lists[listIdx] = {};
+          if (!state.lists[listIdx][rowIdx]) state.lists[listIdx][rowIdx] = { text: '', selected: false };
+          state.lists[listIdx][rowIdx].selected = (hl !== 0);
+          scheduleFlushRender();
+          break;
+        }
+
+        case CMD_IAQ_LIST_CLEAR: {
+          const listIdx = dec[4];
+          logDebug('RX 0x41 LIST_CLEAR list=' + listIdx);
+          state.lists[listIdx] = {};
+          scheduleFlushRender();
+          break;
+        }
+
+        case CMD_IAQ_POLL:
+        case CMD_IAQ_CTRL_READY:
+          break;
+
+        default:
+          logDebug('RX ' + hexByte(cmd) + ' len=' + dec.length + ' data=' + dec.slice(4, dec.length - 3).map(hexByte).join(' '));
+          break;
+      }
+    }
+
+    function enterPage(pageId) {
+      // If the panel re-sends PAGE_START for the same page we are already on
+      // (for example after a 0x2C popup/action on OneTouch), preserve existing
+      // elements and apply any incoming incremental updates immediately.
+      if (pageId === state.pageId) {
+        return;
+      }
+
+      // The RS panel expects the Touch screen to cache page elements across visits
+      // (Home, OneTouch, and System Setup omit unchanged buttons on revisit).
+      // Set Temp (57) always resends all of its buttons on every visit, so clear
+      // it on entry to avoid briefly showing stale setpoints.
+      const bucket = getPageBucket(pageId);
+      if (pageId === 57) {
+        bucket.buttons = {};
+        bucket.messages = {};
+      }
+      state.pageId = pageId;
+      state.buttons = bucket.buttons;
+      state.messages = bucket.messages;
+      state.lists = bucket.lists;
+      state.editState = {};
+      hideDialog();
+      const name = SCREEN_NAMES[pageId] || ('Screen ' + pageId);
+      setPageTitle(pageId === 1 && state.panelLabel ? state.panelLabel : name);
+      document.getElementById('pageMeta').textContent = 'Page ' + pageId + ' (' + hexByte(pageId) + ')';
+
+      // Render immediately on the next animation frame (matching WebTouch's
+      // progressive page switch on 0x23) rather than blocking until 0x28 PAGE_END.
+      scheduleFlushRender();
+    }
+
+    function showDialog(dType, msg, btns) {
+      const titles = { 0: 'Information', 1: 'Error', 2: 'Warning', 3: 'Confirmation' };
+      const classes = { 0: '', 1: 'type-error', 2: 'type-warning', 3: 'type-confirm' };
+      const card = document.getElementById('dialogCard');
+      card.className = 'dialog-card ' + (classes[dType] || '');
+      document.getElementById('dialogTitle').textContent = titles[dType] || 'Notice';
+      document.getElementById('dialogBody').innerHTML = escapeHtml(msg).replace(/\n/g, '<br />');
+
+      const actions = document.getElementById('dialogActions');
+      actions.innerHTML = '';
+      btns.forEach(function (label, idx) {
+        if (label && label.trim() !== '') {
+          const b = document.createElement('button');
+          b.className = 'dialog-btn';
+          b.textContent = label;
+          b.onclick = function () {
+            hideDialog();
+            sendCmd(idx + 1);
+          };
+          actions.appendChild(b);
+        }
+      });
+      document.getElementById('dialogBackdrop').classList.add('visible');
+    }
+
+    function hideDialog() {
+      document.getElementById('dialogBackdrop').classList.remove('visible');
+    }
+
+    function homeIconSvg(btn) {
+      const iconCode = btn ? btn.icon : 0;
+      const text = btn ? ((btn.line1 || '') + ' ' + (btn.line2 || '')).toLowerCase() : '';
+
+      // Explicit light icon or light-named aux
+      if (iconCode === 7 || /\b(light|lights|lamp|led|glow)\b/.test(text)) {
+        return '<svg viewBox="0 0 24 24"><path d="M9 21h6v-1.5H9V21zm3-19a7 7 0 0 0-4 12.7V17a1 1 0 0 0 1 1h6a1 1 0 0 0 1-1v-2.3A7 7 0 0 0 12 2z"/></svg>';
+      }
+      // Air blower / bubbles
+      if (/\b(blower|air|bubble|bubbles)\b/.test(text)) {
+        return '<svg viewBox="0 0 24 24"><path d="M3 8h10.5a2.5 2.5 0 1 0-2.5-2.5H9A4.5 4.5 0 1 1 13.5 10H3V8zm0 4h14.5a3 3 0 1 1-3 3H12.5a1 1 0 1 0 1-1H3v-2zm0 4h8a2.5 2.5 0 1 1-2.5 2.5h2a.5.5 0 1 0 .5-.5H3v-2z"/></svg>';
+      }
+      // Heater / solar
+      if (iconCode === 5 || iconCode === 11 || /\b(heat|heater|solar)\b/.test(text)) {
+        return '<svg viewBox="0 0 24 24"><path d="M13.5 2.5c.8 3.1-1.5 4.9-1.5 7 0 1.3.9 2.2 2 2.2 1.4 0 2.3-1.2 2.3-2.9 2.2 1.7 3.2 4 3.2 6.2a7.5 7.5 0 1 1-15 0c0-3.5 2.5-6.6 5.2-8.7-.2 1.8.8 3 2 3-.8-2.3.2-5 1.8-6.8z"/></svg>';
+      }
+      // Spa mode (distinguished from Filter Pump)
+      if (/\bspa\b/.test(text) && !/\bheat/.test(text)) {
+        return '<svg viewBox="0 0 24 24"><path d="M7.5 4.5c1 1 1 2.5 0 3.5s-1 2.5 0 3.5M12 4.5c1 1 1 2.5 0 3.5s-1 2.5 0 3.5M16.5 4.5c1 1 1 2.5 0 3.5s-1 2.5 0 3.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M3 14h18v1.5A5.5 5.5 0 0 1 15.5 21h-7A5.5 5.5 0 0 1 3 15.5V14z"/></svg>';
+      }
+      // Cleaner / sweep / vacuum
+      if (/clean|vac|sweep|polaris/.test(text)) {
+        return '<svg viewBox="0 0 24 24"><path d="M5 16a3 3 0 1 0 6 0 3 3 0 0 0-6 0zm9 1.5a2.5 2.5 0 1 0 5 0 2.5 2.5 0 0 0-5 0zM7 12l2.5-4.5h5L18 12H7zm4.5-7.5h1V7h-1V4.5z"/></svg>';
+      }
+      // Spillover / waterfall / water feature
+      if (iconCode === 6 || iconCode === 9 || iconCode === 10 || /spill|water|fall|fountain|sheer|stream/.test(text)) {
+        return '<svg viewBox="0 0 24 24"><path d="M12 2.7 6.3 10a7 7 0 1 0 11.4 0L12 2.7z"/></svg>';
+      }
+      // Pump / Filter Pump
+      if (iconCode === 8 || /\b(pump|filter)\b/.test(text)) {
+        return '<svg viewBox="0 0 24 24"><path d="M12 2a10 10 0 1 0 10 10A10 10 0 0 0 12 2zm0 4a2.5 2.5 0 0 1 2.4 3.2c1.4.2 2.6 1.4 2.6 2.8a2.5 2.5 0 0 1-3.2 2.4c-.2 1.4-1.4 2.6-2.8 2.6a2.5 2.5 0 0 1-2.4-3.2C7.2 13.6 6 12.4 6 11a2.5 2.5 0 0 1 3.2-2.4C9.4 7.2 10.6 6 12 6z"/></svg>';
+      }
+      // Generic power/aux
+      return '<svg viewBox="0 0 24 24"><path d="M11 3h2v9h-2V3zm4.9 2.2-1.4 1.4A6 6 0 1 1 9.5 6.6L8.1 5.2a8 8 0 1 0 7.8 0z"/></svg>';
+    }
+
+    function btnStateClass(b) {
+      if (!b || b.state === 255 || (!b.line1.trim() && !b.line2.trim())) return 'state-blank';
+      if (b.line2 === '***' || b.line2 === 'ENA' || b.state === 2 || b.state === 3) return 'state-enabled';
+      if (b.state === 1) return 'state-on';
+      return '';
+    }
+
+    function renderDynamicBtn(idx, opts) {
+      const o = opts || {};
+      const b = state.buttons[idx];
+      const blank = !b || b.state === 255 || (!b.line1.trim() && !b.line2.trim());
+      const cls = ['touch-btn'];
+      if (o.subDark) cls.push('sub-dark');
+      if (blank) {
+        cls.push('state-blank');
+      } else if (b.state === 1) {
+        cls.push('state-on');
+      } else if (b.state === 2 || b.state === 3) {
+        cls.push('state-enabled');
+      }
+      const cmd = o.cmd != null ? o.cmd : (17 + idx);
+      const label1 = b && b.line1 ? escapeHtml(b.line1) : (o.fallback ? escapeHtml(o.fallback) : '&nbsp;');
+      const label2 = b && b.line2 && b.line2.trim() ? '<span class="sub">' + escapeHtml(b.line2) + '</span>' : '';
+      const clickAttr = blank ? '' : ' onclick="sendCmd(' + cmd + ')"';
+      return '<button class="' + cls.join(' ') + '"' + clickAttr + '>' + label1 + label2 + '</button>';
+    }
+
+    function renderStaticBtn(label, cmd, extraClass) {
+      return '<button class="touch-btn ' + (extraClass || '') + '" onclick="sendCmd(' + cmd + ')">' + escapeHtml(label) + '</button>';
+    }
+
+    function renderListBox(cfg) {
+      const listIdx = cfg.listIdx || 0;
+      const list = state.lists[listIdx] || {};
+      const headerRow = list[0] ? list[0].text : '';
+      const headerHtml = cfg.headers
+        ? '<div class="list-header">' + cfg.headers.map(function (h) { return '<span>' + escapeHtml(h) + '</span>'; }).join('') + '</div>'
+        : (headerRow ? '<div class="list-header"><span>' + escapeHtml(headerRow.replace(/\t/g, '  ')) + '</span></div>' : '');
+
+      const startRow = cfg.startRow != null ? cfg.startRow : 1;
+      const endRow = cfg.endRow != null ? cfg.endRow : 7;
+      let rowsHtml = '';
+
+      for (let r = startRow; r <= endRow; r++) {
+        const entry = list[r];
+        const txt = entry ? entry.text : '';
+        const sel = entry && entry.selected ? ' selected' : '';
+        const clickable = cfg.rowCmdStart != null;
+        const cmd = clickable ? (cfg.rowCmdStart + (r - startRow)) : null;
+        const clickAttr = clickable ? ' onclick="sendCmd(' + cmd + ')"' : '';
+
+        let inner = '&nbsp;';
+        if (txt) {
+          if (cfg.cols && cfg.cols.length > 1) {
+            const parts = txt.split('\t');
+            inner = '<div class="list-row-cols" style="grid-template-columns:' + cfg.cols.join(' ') + ';">' +
+              cfg.cols.map(function (_, ci) { return '<span>' + escapeHtml(parts[ci] || '') + '</span>'; }).join('') +
+              '</div>';
+          } else {
+            inner = '<span>' + escapeHtml(txt.replace(/\t/g, '  ')) + '</span>';
+          }
+        }
+        rowsHtml += '<div class="list-row' + (clickable ? '' : ' readonly') + sel + '"' + clickAttr + '>' + inner + '</div>';
+      }
+
+      let actionsHtml = '';
+      if (cfg.actions && cfg.actions.length) {
+        actionsHtml = '<div class="list-actions">' + cfg.actions.map(function (a) {
+          const dyn = a.btnIdx != null ? state.buttons[a.btnIdx] : null;
+          const onCls = (dyn && dyn.state === 1) ? ' state-on' : '';
+          const lbl = (dyn && dyn.line1 && dyn.line1.trim()) ? dyn.line1 : a.label;
+          return '<button class="mini-btn' + onCls + '" onclick="sendCmd(' + a.cmd + ')">' + escapeHtml(lbl) + '</button>';
+        }).join('') + '</div>';
+      }
+
+      return '<div class="list-box">' + headerHtml + '<div class="list-rows">' + rowsHtml + '</div>' + actionsHtml + '</div>';
+    }
+
+    function getEditValue(msgIdx, defaultVal) {
+      if (!state.editState[msgIdx]) {
+        const initVal = state.messages[msgIdx] != null ? state.messages[msgIdx] : (defaultVal || '');
+        state.editState[msgIdx] = { value: initVal, fresh: true };
+      }
+      return state.editState[msgIdx].value;
+    }
+
+    function keypadAction(mode, msgIdx, key) {
+      const defaults = {
+        num: '',
+        hour: '',
+        time: '00:00',
+        time_0: '00:00',
+        date: '00/00/00',
+        monthday: '00/00',
+        password: '0000',
+        phone: 'XXX-XXX-XXXX'
+      };
+      if (!state.editState[msgIdx]) {
+        state.editState[msgIdx] = { value: state.messages[msgIdx] || defaults[mode] || '', fresh: true };
+      }
+      const ed = state.editState[msgIdx];
+
+      if (key === 'clear') {
+        ed.value = defaults[mode] || '';
+        ed.fresh = false;
+        renderCurrentPage();
+        return;
+      }
+
+      if (key === 'enter') {
+        const val = String(ed.value || '').replace(/\u00a0/g, '').trim();
+        sendText(val);
+        ed.fresh = true;
+        return;
+      }
+
+      // Digit input
+      if (ed.fresh) {
+        ed.value = defaults[mode] || '';
+        ed.fresh = false;
+      }
+
+      if (mode === 'time' || mode === 'time_0') {
+        const digits = (ed.value.replace(/:/g, '') + key).slice(-4).padStart(4, '0');
+        ed.value = digits.slice(0, 2) + ':' + digits.slice(2, 4);
+      } else if (mode === 'date') {
+        const digits = (ed.value.replace(/\//g, '') + key).slice(-6).padStart(6, '0');
+        ed.value = digits.slice(0, 2) + '/' + digits.slice(2, 4) + '/' + digits.slice(4, 6);
+      } else if (mode === 'monthday') {
+        const digits = (ed.value.replace(/\//g, '') + key).slice(-4).padStart(4, '0');
+        ed.value = digits.slice(0, 2) + '/' + digits.slice(2, 4);
+      } else if (mode === 'password') {
+        ed.value = (ed.value + key).slice(-4).padStart(4, '0');
+      } else if (mode === 'phone') {
+        const raw = (ed.value.replace(/-/g, '') + key).slice(-10).padStart(10, 'X');
+        ed.value = raw.slice(0, 3) + '-' + raw.slice(3, 6) + '-' + raw.slice(6, 10);
+      } else {
+        if (ed.value.length < 10) ed.value += key;
+      }
+      renderCurrentPage();
+    }
+
+    function renderKeypad(cfg) {
+      const mode = cfg.mode || 'num';
+      const msgIdx = cfg.msgIdx != null ? cfg.msgIdx : 0;
+      const val = getEditValue(msgIdx, cfg.defaultVal || '');
+      const labelHtml = cfg.label ? '<span class="keypad-label">' + escapeHtml(cfg.label) + '</span>' : '';
+      let ampmHtml = '';
+      if (cfg.ampmMsgIdx != null && cfg.ampmCmd != null) {
+        const ap = state.messages[cfg.ampmMsgIdx] || cfg.ampmDefault || 'AM';
+        ampmHtml = '<button class="ampm-btn" onclick="sendCmd(' + cfg.ampmCmd + ')">' + escapeHtml(ap) + '</button>';
+      }
+      const keys = ['7', '8', '9', '4', '5', '6', '1', '2', '3', '0'];
+      let keysHtml = '';
+      keys.forEach(function (k) {
+        keysHtml += '<button class="kp-key" onclick="keypadAction(\'' + mode + '\',' + msgIdx + ',\'' + k + '\')">' + k + '</button>';
+      });
+      keysHtml += '<button class="kp-key kp-clear" onclick="keypadAction(\'' + mode + '\',' + msgIdx + ',\'clear\')">Clear</button>';
+      keysHtml += '<button class="kp-key kp-enter" onclick="keypadAction(\'' + mode + '\',' + msgIdx + ',\'enter\')">Enter</button>';
+
+      return '<div class="keypad-panel">' +
+        '<div class="keypad-display-row">' + labelHtml + '<div class="keypad-input">' + escapeHtml(val || '\u00a0') + '</div>' + ampmHtml + '</div>' +
+        '<div class="keypad-grid">' + keysHtml + '</div>' +
+      '</div>';
+    }
+
+    function qwertyKey(action, ch) {
+      if (!state.editState[0]) state.editState[0] = { value: state.messages[0] || '', fresh: false };
+      const ed = state.editState[0];
+      if (action === 'char') {
+        if (ed.value.length < 15) ed.value += ch;
+      } else if (action === 'space') {
+        if (ed.value.length < 15) ed.value += ' ';
+      } else if (action === 'back') {
+        ed.value = ed.value.slice(0, -1);
+      } else if (action === 'clear') {
+        ed.value = '';
+      } else if (action === 'shift') {
+        state.qwertyShift = !state.qwertyShift;
+      } else if (action === 'alphanum') {
+        state.qwertyNum = !state.qwertyNum;
+      } else if (action === 'enter') {
+        sendText(ed.value);
+        return;
+      }
+      renderCurrentPage();
+    }
+
+    function renderHome() {
+      const m = state.messages;
+      const poolLbl = m[4] || (m[0] ? 'Pool Temp' : '');
+      const airLbl = m[5] || (m[1] ? 'Air Temp' : '');
+      const hasCenter = !!((m[2] && m[2].trim()) || (m[3] && m[3].trim()));
+      const colsStyle = hasCenter ? '' : ' style="grid-template-columns: repeat(2, 1fr);"';
+      let html = '<div class="home-temps"' + colsStyle + '>' +
+        '<div class="temp-card"><div class="temp-label">' + escapeHtml(poolLbl) + '</div><div class="temp-value">' + escapeHtml(m[0] || '') + '</div></div>' +
+        (hasCenter ? '<div class="temp-card"><div class="temp-label">' + escapeHtml(m[2] || '') + '</div><div class="temp-value">' + escapeHtml(m[3] || '') + '</div></div>' : '') +
+        '<div class="temp-card"><div class="temp-label">' + escapeHtml(airLbl) + '</div><div class="temp-value">' + escapeHtml(m[1] || '') + '</div></div>' +
+      '</div><div class="home-grid">';
+
+      for (let i = 0; i < 7; i++) {
+        const b = state.buttons[i];
+        const cls = btnStateClass(b);
+        const blank = (cls === 'state-blank');
+        const label = b ? (escapeHtml(b.line1) + (b.line2 && b.line2.trim() ? '<br />' + escapeHtml(b.line2) : '')) : '&nbsp;';
+        const icon = homeIconSvg(b);
+        html += '<button class="home-btn ' + cls + '"' + (blank ? '' : ' onclick="sendCmd(' + (17 + i) + ')"') + '>' +
+          '<span class="icon-wrap">' + icon + '</span><span>' + label + '</span></button>';
+      }
+
+      html += '<button class="home-btn" onclick="sendCmd(24)">' +
+        '<span class="icon-wrap"><svg viewBox="0 0 24 24"><path d="M4 6h4v4H4V6zm6 0h4v4h-4V6zm6 0h4v4h-4V6zM4 12h4v4H4v-4zm6 0h4v4h-4v-4zm6 0h4v4h-4v-4z"/></svg></span>' +
+        '<span>Other<br />Devices<br />On/Off</span></button></div>';
+      return html;
+    }
+
+    function renderDevices() {
+      let grid = '<div class="devices-grid">';
+      for (let i = 0; i < 15; i++) {
+        const b = state.buttons[i];
+        const cls = btnStateClass(b);
+        const blank = (cls === 'state-blank');
+        const name = b ? escapeHtml(b.line1) : '&nbsp;';
+        const badge = b && b.line2 && b.line2.trim() ? '<span class="dev-badge">' + escapeHtml(b.line2) + '</span>' : '';
+        grid += '<button class="dev-btn ' + cls + '"' + (blank ? '' : ' onclick="sendCmd(' + (17 + i) + ')"') + '>' +
+          '<span>' + name + '</span>' + badge + '</button>';
+      }
+      grid += '</div>';
+
+      const prevB = state.buttons[15];
+      const nextB = state.buttons[16];
+      const prevOn = prevB && prevB.icon !== 0;
+      const nextOn = nextB && nextB.icon !== 0;
+      const dirs = '<div class="dir-col">' +
+        '<button class="dir-btn' + (prevOn ? '' : ' disabled') + '"' + (prevOn ? ' onclick="sendCmd(32)"' : '') + '>&uarr;</button>' +
+        '<button class="dir-btn' + (nextOn ? '' : ' disabled') + '"' + (nextOn ? ' onclick="sendCmd(33)"' : '') + '>&darr;</button>' +
+      '</div>';
+
+      return '<div class="devices-wrap">' + grid + dirs + '</div>';
+    }
+
+    function renderMenu() {
+      return '<div class="grid-3x3">' +
+        renderStaticBtn('Schedule', 17) +
+        renderStaticBtn('Set Temp', 20) +
+        renderStaticBtn('Set Date / Time', 23) +
+        renderStaticBtn('Customize Home', 18) +
+        renderStaticBtn('System Setup', 21) +
+        renderStaticBtn('Lockouts / Password', 24) +
+        renderStaticBtn('Program Group', 19) +
+        '<div></div>' +
+        renderStaticBtn('Set AquaPure', 25) +
+      '</div>';
+    }
+
+    function renderSystemSetup() {
+      const statusSlots = {
+        20: { 10: true },
+        73: { 1: true, 2: true, 6: true, 7: true, 9: true, 11: true },
+        74: { 0: true }
+      };
+      const subMap = statusSlots[state.pageId] || {};
+      let grid = '<div class="grid-4x3">';
+      for (let i = 0; i < 12; i++) grid += renderDynamicBtn(i, { subDark: !!subMap[i] });
+      grid += '</div>';
+      return '<div class="sys-setup-wrap">' +
+        '<button class="dir-btn" onclick="sendCmd(29)">&lsaquo;</button>' +
+        grid +
+        '<button class="dir-btn" onclick="sendCmd(30)">&rsaquo;</button>' +
+      '</div>';
+    }
+
+    function renderOneTouch() {
+      let html = '<div class="grid-2x3">';
+      for (let i = 0; i < 6; i++) html += renderDynamicBtn(i);
+      html += '</div>';
+      return html;
+    }
+
+    function renderStatus(twoCols) {
+      const count = twoCols ? 18 : 9;
+      let html = '<div class="' + (twoCols ? 'status-cols-2' : 'status-cols-1') + '">';
+      for (let i = 0; i < count; i++) {
+        html += '<div class="status-line">' + escapeHtml(state.messages[i] || '\u00a0') + '</div>';
+      }
+      html += '</div>';
+      const nextBtn = state.buttons[1];
+      if (!twoCols && nextBtn && nextBtn.icon !== 0) {
+        html += '<div style="margin-top:12px;text-align:center;">' + renderStaticBtn('More Status', 18) + '</div>';
+      }
+      return html;
+    }
+
+    function renderSetTemp() {
+      const slots = [0, 2, 1, 3].filter(function (idx) {
+        const b = state.buttons[idx];
+        return b && b.state !== 255 && (b.line1.trim() || b.line2.trim());
+      });
+      const gridStyle = slots.length === 1
+        ? 'display:grid;grid-template-columns:minmax(0, 240px);justify-content:center;gap:12px;'
+        : 'display:grid;grid-template-columns:1fr 1fr;gap:12px;';
+      const btnsHtml = slots.map(function (idx) {
+        return renderDynamicBtn(idx, { subDark: true });
+      }).join('');
+      return '<div class="split-pane" style="align-items:center;">' +
+        '<div style="' + gridStyle + '">' +
+          btnsHtml +
+        '</div>' +
+        renderKeypad({ mode: 'num', msgIdx: 0, label: 'Temp:' }) +
+      '</div>';
+    }
+
+    function renderDateTime(isDate) {
+      const left = '<div style="display:flex;flex-direction:column;gap:14px;">' +
+        '<div class="temp-card" style="cursor:pointer;" onclick="sendCmd(17)"><div class="temp-label">Date</div><div class="temp-value" style="font-size:22px;">' + escapeHtml((state.buttons[0] && state.buttons[0].line1) || '--/--/--') + '</div></div>' +
+        '<div class="temp-card" style="cursor:pointer;" onclick="sendCmd(18)"><div class="temp-label">Time</div><div class="temp-value" style="font-size:22px;">' + escapeHtml((state.buttons[1] && state.buttons[1].line1) || '--:--') + '</div></div>' +
+      '</div>';
+      const right = isDate
+        ? renderKeypad({ mode: 'date', msgIdx: 1, label: 'Date:', defaultVal: '00/00/00' })
+        : renderKeypad({ mode: 'time', msgIdx: 1, label: 'Time:', defaultVal: '00:00', ampmMsgIdx: 2, ampmCmd: 19, ampmDefault: 'PM' });
+      return '<div class="split-pane">' + left + right + '</div>';
+    }
+
+    function renderSchedule() {
+      const listHtml = renderListBox({
+        listIdx: 0,
+        headers: ['Circuit', 'Start', 'Stop', 'Days'],
+        cols: ['42%', '21%', '21%', '16%'],
+        startRow: 1,
+        endRow: 7,
+        rowCmdStart: 35,
+        actions: [
+          { label: 'Add', cmd: 17, btnIdx: 0 },
+          { label: 'Edit', cmd: 18, btnIdx: 1 },
+          { label: 'Delete', cmd: 19, btnIdx: 2 },
+          { label: 'Up', cmd: 20, btnIdx: 3 },
+          { label: 'Down', cmd: 21, btnIdx: 4 },
+          { label: 'Save', cmd: 22, btnIdx: 5 }
+        ]
+      });
+
+      let days = '<div class="keypad-panel"><div style="text-align:center;font-weight:700;margin-bottom:8px;font-size:13px;">Run Days</div><div class="rundays-grid">';
+      for (let i = 6; i <= 13; i++) days += renderDynamicBtn(i);
+      days += '</div><div class="rundays-wide">' + renderDynamicBtn(14) + renderDynamicBtn(15) + '</div>' +
+        '<div class="rundays-wide">' + renderStaticBtn('Start Time', 33) + renderStaticBtn('Stop Time', 34) + '</div></div>';
+
+      return '<div class="split-pane">' + listHtml + days + '</div>';
+    }
+
+    function renderVspSetup() {
+      const headers = ['#', 'Pump / Model', 'Application', 'Min', 'Max', 'Prime Spd', 'Prime Dur'];
+      let rows = '';
+      for (let r = 0; r < 4; r++) {
+        rows += '<tr><th>' + (r + 1) + '</th>';
+        [0, 4, 8, 12, 16, 20].forEach(function (base) {
+          const idx = base + r;
+          const b = state.buttons[idx];
+          const txt = b ? b.line1 : '';
+          const blank = !b || b.state === 255 || !txt.trim();
+          rows += '<td><button class="cell-btn' + (blank ? ' state-blank' : '') + '"' +
+            (blank ? '' : ' onclick="sendCmd(' + (17 + idx) + ')"') + '>' + escapeHtml(txt || '\u00a0') + '</button></td>';
+        });
+        rows += '</tr>';
+      }
+      return '<div class="table-scroll"><table class="data-table"><thead><tr>' + headers.map(function (h) { return '<th>' + h + '</th>'; }).join('') + '</tr></thead><tbody>' + rows + '</tbody></table></div>' +
+        '<div class="grid-3x3" style="margin-top:14px;">' +
+          renderStaticBtn('Save', 41) +
+          renderStaticBtn('Restore Speed Defaults', 42) +
+          renderStaticBtn('Speed Setup', 43) +
+        '</div>';
+    }
+
+    function renderVspSpeedTable() {
+      let rows = '';
+      for (let r = 0; r < 8; r++) {
+        rows += '<tr><th>' + (r + 1) + '</th>';
+        [0, 8, 16].forEach(function (base) {
+          const idx = base + r;
+          const b = state.buttons[idx];
+          const txt = b ? b.line1 : '';
+          const blank = !b || b.state === 255 || !txt.trim();
+          rows += '<td><button class="cell-btn' + (blank ? ' state-blank' : '') + '"' +
+            (blank ? '' : ' onclick="sendCmd(' + (17 + idx) + ')"') + '>' + escapeHtml(txt || '\u00a0') + '</button></td>';
+        });
+        rows += '</tr>';
+      }
+      const table = '<div class="table-scroll"><table class="data-table"><thead><tr><th>Spd</th><th>Label</th><th>Setting</th><th>Assign to Aux</th></tr></thead><tbody>' + rows + '</tbody></table></div>';
+      const side = '<div class="vsp-speed-side">' +
+        renderDynamicBtn(24) +
+        renderStaticBtn('Freeze Protect Spd', 42) +
+        renderStaticBtn('Back', 43) +
+        renderStaticBtn('Save', 44) +
+      '</div>';
+      return '<div class="vsp-speed-wrap">' + table + side + '</div>';
+    }
+
+    function renderColorLights() {
+      let html = '<div class="grid-5x3">';
+      for (let i = 0; i < 15; i++) {
+        const b = state.buttons[i];
+        const blank = !b || b.state === 255 || (!b.line1.trim() && !b.line2.trim());
+        const swatch = COLOR_SWATCHES[b ? b.icon : 0] || '#94a3b8';
+        const label = b ? (escapeHtml(b.line1) + (b.line2 && b.line2.trim() ? '<br />' + escapeHtml(b.line2) : '')) : '&nbsp;';
+        html += '<button class="color-btn' + (blank ? ' state-blank' : '') + '"' + (blank ? '' : ' onclick="sendCmd(' + (17 + i) + ')"') + '>' +
+          '<span class="color-swatch" style="background:' + swatch + ';"></span><span>' + label + '</span></button>';
+      }
+      html += '</div>';
+      return html;
+    }
+
+    function renderQwerty() {
+      const val = getEditValue(0, '');
+      const alphaRows = [
+        ['Q', 'W', 'E', 'R', 'T', 'Y', 'U', 'I', 'O', 'P'],
+        ['A', 'S', 'D', 'F', 'G', 'H', 'J', 'K', 'L'],
+        ['Z', 'X', 'C', 'V', 'B', 'N', 'M']
+      ];
+      const numRows = [
+        ['_', '+', '7', '8', '9'],
+        ['*', '/', '4', '5', '6'],
+        ['#', '0', '1', '2', '3']
+      ];
+      const rows = state.qwertyNum ? numRows : alphaRows.map(function (r) {
+        return r.map(function (c) { return state.qwertyShift ? c : c.toLowerCase(); });
+      });
+
+      let html = '<div class="qwerty-wrap">' +
+        '<div class="keypad-input" style="width:100%;max-width:460px;text-align:center;margin-bottom:6px;">' + escapeHtml(val || '\u00a0') + '</div>';
+      rows.forEach(function (r, ri) {
+        html += '<div class="qwerty-row">';
+        r.forEach(function (ch) {
+          html += '<button class="qw-key" onclick="qwertyKey(\'char\',\'' + ch + '\')">' + escapeHtml(ch) + '</button>';
+        });
+        if (ri === 2) {
+          html += '<button class="qw-key wide" onclick="qwertyKey(\'back\')">Back</button>';
+        }
+        html += '</div>';
+      });
+      html += '<div class="qwerty-row">' +
+        '<button class="qw-key wide danger" onclick="qwertyKey(\'clear\')">Clear</button>' +
+        '<button class="qw-key wide" onclick="qwertyKey(\'shift\')">' + (state.qwertyShift ? 'SHIFT ON' : 'shift') + '</button>' +
+        '<button class="qw-key wide" style="min-width:130px;" onclick="qwertyKey(\'space\')">Space</button>' +
+        '<button class="qw-key wide" onclick="qwertyKey(\'alphanum\')">' + (state.qwertyNum ? 'ABC' : '123 / Sym') + '</button>' +
+        '<button class="qw-key wide save" onclick="qwertyKey(\'enter\')">Save</button>' +
+      '</div></div>';
+      return html;
+    }
+
+    function renderHelp(pid) {
+      const hasBack = (pid === 13 || pid === 14);
+      const left = '<div class="keypad-panel" style="text-align:center;padding:24px 14px 10px;display:flex;flex-direction:column;justify-content:space-between;height:100%;">' +
+        '<div style="flex:1;display:flex;flex-direction:column;justify-content:center;">' +
+          '<div style="font-size:14px;color:#cfe0f5;margin-bottom:14px;">For Service Call</div>' +
+          '<div style="font-size:20px;font-weight:700;margin-bottom:6px;">' + escapeHtml(state.messages[0] || '\u00a0') + '</div>' +
+          '<div style="font-size:18px;font-weight:600;margin-bottom:14px;">' + escapeHtml(state.messages[1] || '\u00a0') + '</div>' +
+        '</div>' +
+        (hasBack ? '<div class="list-actions" style="background:none;border-top:none;padding:0;"><button class="mini-btn" style="max-width:180px;margin:0 auto;" onclick="sendCmd(17)">Back</button></div>' : '') +
+      '</div>';
+      const base = hasBack ? 18 : 17;
+      const right = renderListBox({
+        listIdx: 0,
+        cols: ['45%', '55%'],
+        startRow: 1,
+        endRow: 7,
+        actions: [
+          { label: 'Page Up', cmd: base },
+          { label: 'Page Down', cmd: base + 1 },
+          { label: 'Next', cmd: base + 2 }
+        ]
+      });
+      return '<div class="split-even" style="align-items:stretch;">' + left + right + '</div>';
+    }
+
+    function renderLabelsGrid() {
+      let grid = '<div class="grid-4x6">';
+      for (let i = 0; i < 24; i++) grid += renderDynamicBtn(i);
+      grid += '</div><div class="list-actions" style="margin-top:10px;border-radius:8px;">' +
+        '<button class="mini-btn" onclick="sendCmd(41)">Up</button>' +
+        '<button class="mini-btn" onclick="sendCmd(42)">Down</button>' +
+        '<button class="mini-btn" onclick="sendCmd(43)">Next</button>' +
+        '<button class="mini-btn" onclick="sendCmd(44)">Save</button>' +
+      '</div>';
+      return grid;
+    }
+
+    function renderGenericFallback() {
+      let html = '';
+      const msgKeys = Object.keys(state.messages).map(Number).sort(function (a, b) { return a - b; });
+      if (msgKeys.length) {
+        html += '<div class="status-cols-1" style="margin-bottom:12px;">';
+        msgKeys.forEach(function (k) {
+          const prefix = DEBUG_MODE ? ('[' + k + '] ') : '';
+          html += '<div class="status-line">' + prefix + escapeHtml(state.messages[k]) + '</div>';
+        });
+        html += '</div>';
+      }
+      const listKeys = Object.keys(state.lists).map(Number).sort(function (a, b) { return a - b; });
+      listKeys.forEach(function (lk) {
+        html += '<div style="margin-bottom:12px;">' + renderListBox({
+          listIdx: lk,
+          startRow: 1,
+          endRow: 7,
+          rowCmdStart: 20,
+          actions: [
+            { label: 'Up', cmd: 17 },
+            { label: 'Down', cmd: 18 },
+            { label: 'Select / Save', cmd: 19 }
+          ]
+        }) + '</div>';
+      });
+      const btnKeys = Object.keys(state.buttons).map(Number).sort(function (a, b) { return a - b; });
+      if (btnKeys.length) {
+        html += '<div class="grid-3x3">';
+        btnKeys.forEach(function (bk) { html += renderDynamicBtn(bk); });
+        html += '</div>';
+      }
+      if (!html) {
+        const waitTxt = DEBUG_MODE ? ('Screen ' + state.pageId + ' loaded \u2014 waiting for elements...') : 'Loading...';
+        html = '<div class="sim-waiting">' + waitTxt + '</div>';
+      }
+      return html;
+    }
+
+    function renderCurrentPage() {
+      const stage = document.getElementById('screenStage');
+      const pid = state.pageId;
+      if (pid === null) return;
+
+      let html = '';
+      switch (pid) {
+        case 1:
+          html = renderHome();
+          break;
+        case 5: // Customize Home
+          html = '<div style="display:grid;grid-template-columns:130px 1fr 140px;gap:12px;margin-bottom:12px;">' +
+            '<div style="display:flex;flex-direction:column;gap:8px;">' + renderDynamicBtn(0) + renderDynamicBtn(1) + renderDynamicBtn(2) + '</div>' +
+            renderListBox({
+              listIdx: 0, startRow: 1, endRow: 5, rowCmdStart: 29,
+              actions: [{ label: 'Page Up', cmd: 20 }, { label: 'Page Down', cmd: 21 }]
+            }) +
+            '<div class="keypad-panel" style="font-size:12px;line-height:1.5;">1) Select group<br />2) Select label<br />3) Touch icon below</div>' +
+          '</div><div style="display:grid;grid-template-columns:repeat(7,1fr);gap:8px;">' +
+            [5, 6, 7, 8, 9, 10, 11].map(function (i) { return renderDynamicBtn(i); }).join('') +
+          '</div>';
+          break;
+        case 9: // Product Info
+          html = '<div class="grid-3x3" style="margin-bottom:14px;">' +
+            renderDynamicBtn(0) + renderDynamicBtn(1) + renderStaticBtn('Customize Service Phone', 19) +
+          '</div><div class="grid-3x3">' +
+            [0, 1, 2].map(function (i) { return '<div class="temp-card"><div class="temp-label">' + escapeHtml(state.messages[i] || '') + '</div></div>'; }).join('') +
+          '</div>';
+          break;
+        case 10:
+        case 53:
+        case 54:
+        case 81:
+        case 82:
+          html = renderDevices();
+          break;
+        case 11: // Device Run Time
+          html = '<div class="split-pane">' +
+            renderListBox({
+              listIdx: 0, headers: ['Devices', 'Hrs / Min'], cols: ['65%', '35%'], startRow: 1, endRow: 6, rowCmdStart: 20,
+              actions: [{ label: 'Up', cmd: 17 }, { label: 'Down', cmd: 18 }, { label: 'Save', cmd: 19 }]
+            }) +
+            renderKeypad({ mode: 'time_0', msgIdx: 0, label: 'Run Time:', defaultVal: '00:00' }) +
+          '</div>';
+          break;
+        case 12:
+        case 13:
+        case 14:
+          html = renderHelp(pid);
+          break;
+        case 15:
+          html = renderMenu();
+          break;
+        case 16: // Assign JVAs
+          html = '<div class="split-even">' +
+            '<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">' +
+              renderDynamicBtn(0, { subDark: true }) + renderDynamicBtn(3, { subDark: true }) +
+              renderDynamicBtn(1, { subDark: true }) + '<div></div>' +
+              renderDynamicBtn(2, { subDark: true }) +
+            '</div>' +
+            renderListBox({
+              listIdx: 0, startRow: 1, endRow: 7, rowCmdStart: 24,
+              actions: [{ label: 'Up', cmd: 21 }, { label: 'Down', cmd: 22 }, { label: 'Select', cmd: 23 }]
+            }) +
+          '</div>';
+          break;
+        case 17: // Freeze Protect
+          html = '<div class="split-pane">' +
+            renderListBox({
+              listIdx: 0, headers: ['Devices', 'On/Off'], cols: ['72%', '28%'], startRow: 1, endRow: 7, rowCmdStart: 20,
+              actions: [{ label: 'Up', cmd: 17 }, { label: 'Down', cmd: 18 }, { label: 'Save', cmd: 19 }]
+            }) +
+            renderKeypad({ mode: 'num', msgIdx: 0, label: 'Freeze Temp:' }) +
+          '</div>';
+          break;
+        case 18: // Program Group
+          html = '<div class="grid-2x3">' +
+            renderDynamicBtn(0) + renderStaticBtn('Start Date', 18) + renderDynamicBtn(2) +
+            renderDynamicBtn(3) + renderStaticBtn('Custom Label Group', 21) +
+          '</div>';
+          break;
+        case 20:
+        case 73:
+        case 74:
+          html = renderSystemSetup();
+          break;
+        case 21: // Dimmer Setup
+        case 27: // Dusk Assign Devices
+        case 44: // Assign Devices
+        case 62: // Color Light Assign Aux
+        case 67: // Assign VSP
+          html = '<div style="max-width:440px;margin:0 auto;width:100%;">' + renderListBox({
+            listIdx: 0, cols: ['72%', '28%'], startRow: 1, endRow: 7, rowCmdStart: 20,
+            actions: [{ label: 'Up', cmd: 17 }, { label: 'Down', cmd: 18 }, { label: 'Save', cmd: 19 }]
+          }) + '</div>';
+          break;
+        case 22: // OneTouch Setup
+          html = '<div class="split-even" style="max-width:520px;margin:0 auto;width:100%;">' +
+            renderStaticBtn('Set Devices', 17) + renderStaticBtn('Select Name', 18) +
+          '</div>';
+          break;
+        case 23:
+        case 24:
+          html = '<div class="split-even">' +
+            '<div class="grid-2x3">' + [0, 1, 2, 3, 4, 5].map(function (i) { return renderDynamicBtn(i); }).join('') + '</div>' +
+            renderListBox({
+              listIdx: 0, cols: pid === 23 ? ['72%', '28%'] : null, startRow: 1, endRow: 6, rowCmdStart: 25,
+              actions: [{ label: 'Up', cmd: 23 }, { label: 'Down', cmd: 24 }]
+            }) +
+          '</div>';
+          break;
+        case 28: // All Off Setup
+          html = '<div class="split-pane">' +
+            '<div style="display:flex;flex-direction:column;gap:14px;">' +
+              renderDynamicBtn(0) +
+              '<div class="temp-card"><div class="temp-label">Time</div><div class="temp-value" style="font-size:24px;">' + escapeHtml(state.messages[0] || '\u00a0') + '</div></div>' +
+            '</div>' +
+            renderKeypad({ mode: 'hour', msgIdx: 1, label: 'Hour:', ampmMsgIdx: 2, ampmCmd: 18 }) +
+          '</div>';
+          break;
+        case 29: // Boost Hours Setup
+          html = '<div class="split-pane">' +
+            '<div style="display:flex;flex-direction:column;gap:12px;">' + renderDynamicBtn(0, { subDark: true }) + renderDynamicBtn(1, { subDark: true }) + '</div>' +
+            renderKeypad({ mode: 'time_0', msgIdx: 0, label: 'Hours:', defaultVal: '00:00' }) +
+          '</div>';
+          break;
+        case 30: // VSP Adjust / Set Speed
+          html = '<div class="split-pane">' +
+            '<div style="display:grid;grid-template-columns:1fr 1fr;grid-template-rows:repeat(4,62px);grid-auto-flow:column;gap:8px;">' +
+              [0, 1, 2, 3, 4, 5, 6, 7].map(function (i) { return renderDynamicBtn(i, { subDark: true }); }).join('') +
+            '</div>' +
+            renderKeypad({ mode: 'num', msgIdx: 0, label: 'Speed:' }) +
+          '</div>';
+          break;
+        case 32: // Temp Calibrate
+          html = '<div class="split-even">' +
+            '<div style="display:flex;flex-direction:column;gap:12px;">' + renderDynamicBtn(0, { subDark: true }) + renderDynamicBtn(1, { subDark: true }) + '</div>' +
+            '<div class="keypad-panel" style="text-align:center;">' +
+              '<div style="font-weight:700;margin-bottom:12px;">Adjust Temp</div>' +
+              '<div style="display:flex;align-items:center;justify-content:center;gap:14px;">' +
+                renderStaticBtn('-', 19) +
+                '<div class="keypad-input" style="max-width:110px;text-align:center;">' + escapeHtml(state.messages[0] || '\u00a0') + '</div>' +
+                renderStaticBtn('+', 20) +
+              '</div>' +
+            '</div>' +
+          '</div>';
+          break;
+        case 33: // Lockout / Password Status
+          html = '<table class="data-table"><thead><tr><th></th><th>Lockout</th><th>Password</th></tr></thead><tbody>' +
+            ['System', 'Spa Switch', 'SpaLink', 'Devices'].map(function (name, r) {
+              return '<tr><th>' + name + '</th><td>' + renderDynamicBtn(r) + '</td><td>' + renderDynamicBtn(r + 4) + '</td></tr>';
+            }).join('') +
+          '</tbody></table><div style="margin-top:10px;max-width:220px;margin-left:auto;">' + renderDynamicBtn(8) + '</div>';
+          break;
+        case 34: // Password
+          html = '<div style="max-width:300px;margin:0 auto;width:100%;">' +
+            renderKeypad({ mode: 'password', msgIdx: 1, label: 'Password:', defaultVal: '0000' }) +
+          '</div>';
+          break;
+        case 40:
+          html = renderSchedule();
+          break;
+        case 41: // Schedule Time
+        case 39: // Sprinkler Start Time
+          html = '<div style="max-width:320px;margin:0 auto;width:100%;">' +
+            renderKeypad({ mode: 'time', msgIdx: 1, label: 'Time:', defaultVal: '00:00', ampmMsgIdx: 2, ampmCmd: 17 }) +
+          '</div>';
+          break;
+        case 42:
+        case 94:
+          html = renderStatus(false);
+          break;
+        case 45:
+          html = renderVspSetup();
+          break;
+        case 46: // VSP Speed Setup list
+          html = '<div style="max-width:540px;margin:0 auto;width:100%;">' +
+            renderListBox({
+              listIdx: 0, headers: ['Pump', 'Model', 'Application'], cols: ['20%', '40%', '40%'],
+              startRow: 1, endRow: 4, rowCmdStart: 18,
+              actions: [{ label: 'Next', cmd: 17 }]
+            }) +
+          '</div>';
+          break;
+        case 47:
+          html = renderVspSpeedTable();
+          break;
+        case 48: // Set Chlorine Production
+          html = '<div class="split-pane">' +
+            '<div style="display:flex;flex-direction:column;gap:10px;">' +
+              renderDynamicBtn(0, { subDark: true }) + renderDynamicBtn(1, { subDark: true }) +
+              renderDynamicBtn(2) + renderDynamicBtn(3) +
+            '</div>' +
+            renderKeypad({ mode: 'num', msgIdx: 0, label: 'Output %:' }) +
+          '</div>';
+          break;
+        case 50: // Label Auxiliaries
+          html = '<div style="display:grid;grid-template-columns:1fr 180px;gap:12px;">' +
+            renderListBox({
+              listIdx: 0, cols: ['30%', '50%', '20%'], startRow: 1, endRow: 7, rowCmdStart: 25,
+              actions: [
+                { label: 'Up', cmd: 17 }, { label: 'Down', cmd: 18 },
+                { label: 'Clear', cmd: 19 }, { label: 'Save', cmd: 20 }
+              ]
+            }) +
+            '<div style="display:flex;flex-direction:column;gap:8px;">' +
+              renderStaticBtn('General', 21) + renderStaticBtn('Lights', 22) +
+              renderStaticBtn('Water Feature', 23) + renderStaticBtn('Custom', 24) +
+            '</div>' +
+          '</div>';
+          break;
+        case 51:
+          html = renderQwerty();
+          break;
+        case 52:
+        case 92:
+        case 93:
+          html = renderLabelsGrid();
+          break;
+        case 56: // Schedule Select Circuit
+        case 69: // Assign Speed
+          html = '<div style="max-width:440px;margin:0 auto;width:100%;">' + renderListBox({
+            listIdx: 0, cols: pid === 69 ? ['72%', '28%'] : null, startRow: 1, endRow: 7, rowCmdStart: 20,
+            actions: [{ label: 'Up', cmd: 17 }, { label: 'Down', cmd: 18 }, { label: 'Select', cmd: 19 }]
+          }) + '</div>';
+          break;
+        case 57:
+          html = renderSetTemp();
+          break;
+        case 63: // AquaPure Boost
+          html = '<div class="status-cols-1" style="margin-bottom:16px;text-align:center;">' +
+            '<div class="status-line">' + escapeHtml(state.messages[0] || '\u00a0') + '</div>' +
+            '<div class="status-line">' + escapeHtml(state.messages[1] || '\u00a0') + '</div>' +
+          '</div><div class="grid-3x3">' + renderDynamicBtn(0) + renderDynamicBtn(1) + renderDynamicBtn(2) + '</div>';
+          break;
+        case 64: // Select VSP
+        case 65: // VSP Application
+          html = '<div style="max-width:440px;margin:0 auto;width:100%;">' + renderListBox({
+            listIdx: 0, startRow: 1, endRow: 7, rowCmdStart: 18,
+            actions: [{ label: 'Save', cmd: 17 }]
+          }) + '</div>';
+          break;
+        case 66: // VSP Speed Label
+          html = '<div style="max-width:440px;margin:0 auto;width:100%;">' + renderListBox({
+            listIdx: 0, startRow: 1, endRow: 5, rowCmdStart: 22,
+            actions: [
+              { label: 'Up', cmd: 17 }, { label: 'Down', cmd: 18 },
+              { label: 'Save', cmd: 19 }, { label: 'Custom', cmd: 20 }
+            ]
+          }) + '</div>';
+          break;
+        case 70: // Set RPM
+        case 71: // Set Priming
+          html = '<div style="max-width:320px;margin:0 auto;width:100%;">' +
+            renderKeypad({ mode: 'hour', msgIdx: 1, label: state.messages[0] || (pid === 71 ? 'Minutes:' : 'RPM:') }) +
+          '</div>';
+          break;
+        case 72:
+          html = renderColorLights();
+          break;
+        case 75:
+          html = renderDateTime(false);
+          break;
+        case 77:
+          html = renderOneTouch();
+          break;
+        case 78:
+          html = renderDateTime(true);
+          break;
+        case 79: // Product Info Service Phone
+          html = '<div class="split-pane">' +
+            '<div style="display:flex;flex-direction:column;gap:12px;">' + renderDynamicBtn(0) + renderDynamicBtn(1) + '</div>' +
+            renderKeypad({ mode: 'phone', msgIdx: 1, label: 'Phone:', defaultVal: 'XXX-XXX-XXXX' }) +
+          '</div>';
+          break;
+        case 91:
+          html = renderStatus(true);
+          break;
+        default:
+          html = renderGenericFallback();
+          break;
+      }
+
+      stage.innerHTML = html;
+      updateNavbarState();
+    }
+
+    function capture_iframe_focus() {
+      let targetNode = null;
+      try {
+        if (parent && parent.document && parent !== window) {
+          targetNode = parent.document.getElementById('iaqtouch_iframe');
+        }
+      } catch (e) {
+        return false;
+      }
+      if (!targetNode) return false;
+
+      const observer = new MutationObserver(function () {
+        if (window.getComputedStyle(targetNode).display !== 'none') {
+          startWebsockets();
+        } else {
+          stopWebsockets();
+        }
+      });
+      observer.observe(targetNode, { attributes: true, attributeFilter: ['style'] });
+      if (window.getComputedStyle(targetNode).display !== 'none') {
+        startWebsockets();
+      }
+      return true;
+    }
+
+    function init() {
+      if (DEBUG_MODE) {
+        document.body.classList.add('debug-mode');
+      }
+      if (!capture_iframe_focus()) {
+        startWebsockets();
+      }
+    }
+  </script>
+</body>
+</html>
