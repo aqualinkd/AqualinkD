@@ -185,11 +185,33 @@ void _broadcast_aqualinkstate_error(struct mg_connection *nc, const char *msg)
 }
 
 
+#define SIM_DISCONNECT_GRACE_MS 15000
+static uint64_t _sim_idle_stop_deadline_ms = 0;
+
+static int count_simulator_websockets(struct mg_mgr *mgr, const struct mg_connection *exclude) {
+  int count = 0;
+  for (struct mg_connection *c = mg_next(mgr, NULL); c != NULL; c = mg_next(mgr, c)) {
+    if (c != exclude && !c->is_closing && is_websocket(c) && is_websocket_simulator(c)) {
+      count++;
+    }
+  }
+  return count;
+}
+
+static void _send_simulator_packet_to_conn(struct aqualinkdata *aqdata, void *ctx) {
+  struct mg_connection *nc = (struct mg_connection *)ctx;
+  char data[JSON_SIMULATOR_SIZE];
+  build_aqualink_simulator_packet_JSON(aqdata, data, JSON_SIMULATOR_SIZE);
+  ws_send(nc, data);
+}
+
 void _broadcast_simulator_message(struct mg_connection *nc) {
   struct mg_connection *c;
   char data[JSON_SIMULATOR_SIZE];
 
   while (pop_simulator_packet(_aqualink_data)) {
+    if (nc == NULL)
+      continue;
     build_aqualink_simulator_packet_JSON(_aqualink_data, data, JSON_SIMULATOR_SIZE);
 
     for (c = mg_next(nc->mgr, NULL); c != NULL; c = mg_next(nc->mgr, c)) {
@@ -2544,12 +2566,19 @@ void action_websocket_request(struct mg_connection *nc, struct mg_ws_message *wm
     case uSimulator:
     {
       LOG(NET_LOG,LOG_DEBUG, "Request to start Simulator\n");
+      _sim_idle_stop_deadline_ms = 0;
+      if (_aqualink_data->simulator_active != SIM_NONE && _aqualink_data->simulator_packet_updated) {
+        _broadcast_simulator_message(_mgr.conns);
+      }
       set_websocket_simulator(nc);
       DEBUG_TIMER_START(&tid);
       char message[JSON_BUFFER_SIZE];
       build_aqualink_status_JSON(_aqualink_data, message, JSON_BUFFER_SIZE);
       DEBUG_TIMER_STOP(tid, NET_LOG, "action_websocket_request() build_aqualink_status_JSON took");
       ws_send(nc, message);
+      if (_aqualink_data->simulator_id != NUL) {
+        replay_simulator_cache(_aqualink_data, _send_simulator_packet_to_conn, nc);
+      }
     }
     break;
     case uAQmanager:
@@ -2672,8 +2701,13 @@ static void ev_handler(struct mg_connection *nc, int ev, void *ev_data) {
       _aqualink_data->open_websockets--;
       LOG(NET_LOG,LOG_DEBUG, "-- Websocket left\n");
       if (is_websocket_simulator(nc)) {
-        stop_simulator(_aqualink_data);
-        LOG(NET_LOG,LOG_DEBUG, "Stoped Simulator Mode\n");
+        int remaining = count_simulator_websockets(nc->mgr, nc);
+        if (remaining == 0) {
+          _sim_idle_stop_deadline_ms = mg_millis() + SIM_DISCONNECT_GRACE_MS;
+          LOG(NET_LOG,LOG_DEBUG, "Last Simulator WebSocket left; keeping simulator active for %d ms grace window\n", SIM_DISCONNECT_GRACE_MS);
+        } else {
+          LOG(NET_LOG,LOG_DEBUG, "Simulator WebSocket left; %d simulator client(s) still connected\n", remaining);
+        }
       } else if (is_websocket_aqmanager(nc)) {
         _aqualink_data->aqManagerActive = false;
         LOG(NET_LOG,LOG_DEBUG, "Stoped Aqualink Manager\n");
@@ -3013,12 +3047,24 @@ void *net_services_thread( void *ptr )
     }
 */    
 #endif
+    if (_sim_idle_stop_deadline_ms != 0 && mg_millis() >= _sim_idle_stop_deadline_ms) {
+      _sim_idle_stop_deadline_ms = 0;
+      if (aqdata->simulator_active != SIM_NONE && count_simulator_websockets(&_mgr, NULL) == 0) {
+        stop_simulator(aqdata);
+        LOG(NET_LOG,LOG_DEBUG, "Stopped Simulator Mode after disconnect grace window\n");
+      }
+    }
+
     if (aqdata->simulator_active != SIM_NONE && aqdata->simulator_packet_updated == true ) {
       _broadcast_simulator_message(_mgr.conns);
     } 
   }
 
 f_end:
+  _sim_idle_stop_deadline_ms = 0;
+  if (aqdata->simulator_active != SIM_NONE) {
+    stop_simulator(aqdata);
+  }
   LOG(NET_LOG,LOG_NOTICE, "Stopping network services thread\n");
   mg_mgr_free(&_mgr);
 
