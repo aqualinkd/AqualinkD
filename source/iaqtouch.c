@@ -860,6 +860,10 @@ void processPage(struct aqualinkdata *aqdata)
 //#define REQUEST_DEVICES_POLL_COUNT 30 // if _aqconfig_.enable_iaqualink=true then REQUEST_STATUS_POLL_COUNT will be used.
 
 static int _pollCnt;
+// Device page walk. The regular status read (every DEVICE_STATUS_POLL_COUNT polls) returns via HOME, which resets
+// _pollCnt, so _pollCnt never reaches FULL_STATUS_POLL_COUNT and device pages 2 & 3 were never refreshed when idle.
+// This counter isn't reset by HOME. It counts polls since the last walk, and is negative while a walk is under way.
+static int _devicePageWalkCnt;
 
 // running through status while programming a lighgt seems to confuse the panel, so let
 // other people reset our poll count.
@@ -1122,6 +1126,9 @@ if not programming && poll packet {
       // But may be better to simply increase FULL_STATUS_POLL_COUNT when it's not enabled.
       uint8_t nextPageRequestKey = KEY_IAQTCH_HOME;
 
+      if (_devicePageWalkCnt <= FULL_STATUS_POLL_COUNT)
+        _devicePageWalkCnt++;
+
       if (_pollCnt > FULL_STATUS_POLL_COUNT + 5) {
         LOG(IAQT_LOG,LOG_ERR,"Poll count=%d, too high, looks like page is stuck\n",_pollCnt);
         _pollCnt=0;
@@ -1154,9 +1161,26 @@ if not programming && poll packet {
 
         iaqt_queue_cmd(nextPageRequestKey);
       
+      } else if ( (_pollCnt > 0) && (_devicePageWalkCnt < 0) && (_currentPage != NUL) &&
+                  _currentPage != IAQ_PAGE_DEVICES && _currentPage != IAQ_PAGE_DEVICES_REV_Yg &&
+                  _currentPage != IAQ_PAGE_STATUS && _currentPage != IAQ_PAGE_STATUS2 && _currentPage != IAQ_PAGE_HOME ) {
+        // Device page walk under way (started below): Devices #2 -> #3, then status. Never next from #3 or a page
+        // we don't know, and only early in the walk from #2 (a next that didn't move us means a stale button),
+        // so a walk always ends at status.
+        if (_currentPage == IAQ_PAGE_DEVICES2 && _devicePageButtons[1][16].type == 0x03 &&
+            _devicePageWalkCnt < DEVICE_STATUS_POLL_COUNT - FULL_STATUS_POLL_COUNT)
+          iaqt_queue_cmd(KEY_IAQTCH_NEXT_PAGE);
+        else if (iaqt_queue_cmd(KEY_IAQTCH_STATUS))
+          _devicePageWalkCnt = 0;
       } else if ( (_pollCnt > 0) && (_pollCnt % DEVICE_STATUS_POLL_COUNT == 0) && 
                   (_currentPage == IAQ_PAGE_DEVICES || _currentPage == IAQ_PAGE_DEVICES_REV_Yg) ) {
-        iaqt_queue_cmd(KEY_IAQTCH_STATUS); // This will force us to go to status, then it'll jump back to devices, then force status again
+        if (_devicePageWalkCnt > FULL_STATUS_POLL_COUNT && _devicePageButtons[0][16].type == 0x03) {
+          // Go to status by way of the other device pages, so their buttons get refreshed.
+          if (iaqt_queue_cmd(KEY_IAQTCH_NEXT_PAGE))
+            _devicePageWalkCnt = -FULL_STATUS_POLL_COUNT; // if the walk goes astray, the next try is 2x FULL_STATUS_POLL_COUNT away
+        } else {
+          iaqt_queue_cmd(KEY_IAQTCH_STATUS); // This will force us to go to status, then it'll jump back to devices, then force status again
+        }
       }
     } else if (in_programming_mode(aqdata) == true) {
       // Set count to something close to max, so we will pull latest info once programming has finished.
