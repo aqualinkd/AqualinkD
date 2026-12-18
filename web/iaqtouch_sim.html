@@ -2400,6 +2400,7 @@
       updateNavbarState();
     }
 
+    /*
     function capture_iframe_focus() {
       let targetNode = null;
       try {
@@ -2420,6 +2421,38 @@
       });
       observer.observe(targetNode, { attributes: true, attributeFilter: ['style'] });
       if (window.getComputedStyle(targetNode).display !== 'none') {
+        startWebsockets();
+      }
+      return true;
+    }
+    */
+    
+    function capture_iframe_focus() {
+      let targetNode = null;
+      try {
+        if (parent && parent !== window && parent.document) {
+          targetNode = parent.document.getElementById('iaqtouch_iframe');
+        }
+      } catch (e) {
+        return false;   // cross-origin parent, treat as standalone
+      }
+      if (!targetNode) return false;
+
+      // Ask the PARENT window about the PARENT's element
+      const isVisible = () =>
+        targetNode.ownerDocument.defaultView.getComputedStyle(targetNode).display !== 'none';
+
+      const observer = new MutationObserver(function () {
+        if (isVisible()) {
+          startWebsockets();
+        } else {
+          stopWebsockets();
+        }
+      });
+      observer.observe(targetNode, { attributes: true, attributeFilter: ['style'] });
+
+      // Only start now if the tab is genuinely already showing
+      if (isVisible()) {
         startWebsockets();
       }
       return true;

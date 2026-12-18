@@ -539,7 +539,7 @@ bool stop_simulator(struct aqualinkdata *aqdata) {
   aqdata->simulator_packet_updated = false;
   pthread_mutex_unlock(&_sim_mutex);
 
-  LOG(SIM_LOG,LOG_DEBUG, "Stoped Simulator Mode\n");
+  LOG(SIM_LOG,LOG_NOTICE, "Stopped Simulator Mode\n");
 
   return true;
 }
