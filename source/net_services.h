@@ -12,7 +12,8 @@
 //#define CONTENT_TEXT  "Content-Type: text/plain"
 
 //#define CACHE    "Cache-Control: public, max-age=31536000,immutable\r\n" // 1 year
-#define CACHE    "Cache-Control: public, max-age=604800, immutable\r\n" // 7 days
+//#define CACHE    "Cache-Control: public, max-age=604800, immutable\r\n" // 7 days
+#define CACHE    "Cache-Control: public, no-cache\r\n" // Revalidate via Mongoose ETag (304 Not Modified)
 #define NO_CACHE "Cache-Control: no-cache, no-store, must-revalidate\r\nPragma: no-cache\r\nExpires: 0\r\n"
 #define CONTENT_JSON NO_CACHE"Content-Type: application/json\r\n"
 #define CONTENT_JS   NO_CACHE"Content-Type: text/javascript\r\n"
