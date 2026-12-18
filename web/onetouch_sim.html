@@ -14,36 +14,38 @@
         html {}
 
         body {
-            font-family: 'HelveticaNeue-Light', 'Helvetica Neue Light', 'Helvetica Neue', Helvetica, Arial, 'Lucida Grande', sans-serif;
-            font-weight: 300;
-            background-color: white;
-            color: #000000;
+            margin: 0;
+            padding: 10px;
+            font-family: -apple-system, BlinkMacSystemFont, "Helvetica Neue", Helvetica, Arial, sans-serif;
+            font-weight: 400;
+            background-color: #ffffff;
+            color: #f4f7fb;
+            /*
             margin: 0 !important;
             padding: 0 !important;
+            */
             display:flex; 
             flex-direction:column;
+            -webkit-font-smoothing: antialiased;
         }
 
         .wrapper {
             display: flex;
             justify-content: center;
             width: 100%;
-            /*position: absolute;
-            justify-content: center;
-            width: 100%;
-            height: 100%;*/
         }
 
+        /* Panel shell (same look as the iAqualink Touch sim shell) */
         table {
-            background-color: rgb(221, 221, 221);
-            
-            border-collapse: collapse;
+            background: linear-gradient(180deg, #1b3a66 0%, #0e2240 100%);
+            border: 1px solid #2c5286;
+            border-collapse: separate;
+            border-spacing: 0;
+            border-radius: 16px;
+            overflow: hidden;
         }
 
-        th {   
-            /*      
-            background-color: white;
-            border-spacing: 10px;*/
+        th {
             padding-top: 10px;
             padding-bottom: 10px;
             padding-left: 10px;
@@ -51,33 +53,69 @@
         }
 
         td {
-            /*
-            text-align: center;
-            vertical-align: middle;
-            */
-            /*padding: 10px;*/
             padding-top: 2px;
             padding-bottom: 2px;
             padding-left: 10px;
             padding-right: 10px;
         }
 
+        /* Title / status bar */
         #title {
-            background-color: rgb(200, 200, 200); 
             font-weight: 600;
         }
 
+        #status {
+            background: linear-gradient(180deg, #275188 0%, #173760 100%);
+            border-bottom: 1px solid rgba(255, 255, 255, 0.14);
+            color: #ffffff;
+            font-weight: 600;
+            letter-spacing: 0.2px;
+        }
+
+        /* Buttons: touch-sim nav-btn look, SVG arrows */
+        button.nav-btn,
         input[type=button],
         input[type=submit],
         input[type=reset] {
-            background-color: rgb(165, 165, 165);
-            border: none;
-            color: rgb(0, 0, 0);
-            padding: 2px 2px;
-            text-decoration: none;
-            margin: 0px 0px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
             min-width: 60px;
-            border-radius: 60px;
+            height: 22px;
+            padding: 0 6px;
+            margin: 0;
+            border-radius: 8px;
+            border: 1px solid rgba(255, 255, 255, 0.16);
+            background: linear-gradient(180deg, #285085 0%, #18355d 100%);
+            box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
+            color: #edf4ff;
+            font-family: inherit;
+            font-size: 12px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: transform 0.08s ease, background 0.14s ease, border-color 0.14s ease;
+        }
+
+        button.nav-btn:hover,
+        input[type=button]:hover {
+            background: linear-gradient(180deg, #3465a4 0%, #214779 100%);
+        }
+
+        button.nav-btn:active,
+        input[type=button]:active {
+            transform: scale(0.97);
+            background: linear-gradient(180deg, #3b76be 0%, #245391 100%);
+            border-color: rgba(147, 197, 253, 0.72);
+        }
+
+        button.nav-btn svg {
+            width: 16px;
+            height: 16px;
+            fill: none;
+            stroke: currentColor;
+            stroke-width: 2.4;
+            stroke-linecap: round;
+            stroke-linejoin: round;
         }
 
         .led {
@@ -92,15 +130,17 @@
         }
 
         .on {
-            background-color: rgb(255, 0, 0);
+            background-color: #22c55e;
+            box-shadow: 0 0 8px rgba(34, 197, 94, 0.65);
         }
 
         .off {
-            background-color: rgb(116, 116, 116);
+            background-color: #64748b;
         }
 
         .error {
-            background-color: rgb(255, 0, 0) !important;
+            background: #991b1b !important;
+            color: #ffffff;
             font-weight: 600;
         }
 
@@ -108,29 +148,25 @@
           display: none;
         }
 
-
+        /* LCD area */
         .lcd_display {
             font-family: monospace;
-            background-color: #2b2b2b;
-            color: white;
+            background-color: #0b1a30;
+            color: #e2ecf8;
             white-space: pre;
         }
         
         .lcd_highlight {
             font-family: monospace;
-            background-color: #8e1e1e !important;
-            /*background-color: #8b7d7d !important;*/
-            /*background-color: #868383 !important;*/
-            color: white !important;
+            background-color: #2563eb !important;
+            color: #ffffff !important;
             white-space: pre;
         }
 
         .version {
-            /*font-family: monospace;*/
             font-size: x-small;
+            color: #9bb7d9;
         }
-
-
 
     </style>
 
@@ -565,14 +601,14 @@ console.log("SIM LOAD");
                             <td></td>
                         </tr>
                         <tr>
-                            <td><input id="Page_up" type="button" onclick="send(this);" value="&uarr;&uarr;"></td>
+                            <td><button id="Page_up" type="button" class="nav-btn" title="Page Up" onclick="send(this);"><svg viewBox="0 0 24 24" aria-hidden="true"><polyline points="6,11 12,5 18,11"/><polyline points="6,19 12,13 18,19"/></svg></button></td>
                             <td class="lcd_display" id="lcd-l2"></td>
                             <td></td>
                         </tr>
                         <tr>
                             <td></td>
                             <td class="lcd_display" id="lcd-l3">&nbsp;</td>
-                            <td><input id="Up" type="button" onclick="send(this);" value="&uarr;"></td>
+                            <td><button id="Up" type="button" class="nav-btn" title="Up" onclick="send(this);"><svg viewBox="0 0 24 24" aria-hidden="true"><polyline points="6,15 12,9 18,15"/></svg></button></td>
                         </tr>
                         <tr>
                             <td></td>
@@ -580,7 +616,7 @@ console.log("SIM LOAD");
                             <td></td>
                         </tr>
                         <tr>
-                            <td><input id="Back" type="button" onclick="send(this);" value="&#8617;"></td>
+                            <td><button id="Back" type="button" class="nav-btn" title="Back" onclick="send(this);"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 7 4 12l5 5"/><path d="M4 12h10a6 6 0 0 1 6 6v1"/></svg></button></td>
                             <td class="lcd_display" id="lcd-l5">&nbsp;</td>
                             <td></td>
                         </tr>
@@ -592,10 +628,10 @@ console.log("SIM LOAD");
                         <tr>
                             <td></td>
                             <td class="lcd_display" id="lcd-l7">&nbsp;</td>
-                            <td><input id="Down" type="button" onclick="send(this);" value="&darr;"></td>
+                            <td><button id="Down" type="button" class="nav-btn" title="Down" onclick="send(this);"><svg viewBox="0 0 24 24" aria-hidden="true"><polyline points="6,9 12,15 18,9"/></svg></button></td>
                         </tr>
                         <tr>
-                            <td><input id="Page_down" type="button" onclick="send(this);" value="&darr;&darr;"></td>
+                            <td><button id="Page_down" type="button" class="nav-btn" title="Page Down" onclick="send(this);"><svg viewBox="0 0 24 24" aria-hidden="true"><polyline points="6,5 12,11 18,5"/><polyline points="6,13 12,19 18,13"/></svg></button></td>
                             <td class="lcd_display" id="lcd-l8">&nbsp;</td>
                             <td></td>
                         </tr>
@@ -623,7 +659,7 @@ console.log("SIM LOAD");
                         -->
                         <tr>
                             <td></td>
-                            <th align="center"><input id="Select" type="button" onclick="send(this);" value="Select"></th>
+                            <th align="center"><button id="Select" type="button" class="nav-btn" onclick="send(this);">Select</button></th>
                             <td></td>
                         </tr>
                         <tr>
@@ -639,5 +675,3 @@ console.log("SIM LOAD");
     </body>
 
 </html>
-
-

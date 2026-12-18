@@ -881,7 +881,7 @@
   <div class="wrapper">
   <div class="sim-shell">
     <div class="sim-topbar">
-      <div class="sim-title" id="pageTitle">AquaLink Touch</div>
+      <div class="sim-title" id="pageTitle">AqualinkD AquaLink Touch simulator</div>
       <div class="sim-topbar-right">
         <div class="sim-datetime" id="pageDatetime">&nbsp;</div>
         <span class="sim-conn-dot" id="connDot" title="Connecting"></span>
@@ -2399,33 +2399,6 @@
       stage.innerHTML = html;
       updateNavbarState();
     }
-
-    /*
-    function capture_iframe_focus() {
-      let targetNode = null;
-      try {
-        if (parent && parent.document && parent !== window) {
-          targetNode = parent.document.getElementById('iaqtouch_iframe');
-        }
-      } catch (e) {
-        return false;
-      }
-      if (!targetNode) return false;
-
-      const observer = new MutationObserver(function () {
-        if (window.getComputedStyle(targetNode).display !== 'none') {
-          startWebsockets();
-        } else {
-          stopWebsockets();
-        }
-      });
-      observer.observe(targetNode, { attributes: true, attributeFilter: ['style'] });
-      if (window.getComputedStyle(targetNode).display !== 'none') {
-        startWebsockets();
-      }
-      return true;
-    }
-    */
     
     function capture_iframe_focus() {
       let targetNode = null;

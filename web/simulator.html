@@ -1,120 +1,307 @@
 <!DOCTYPE html>
-<html lang='en'>
+<html lang="en">
 
 <head>
-    <meta http-equiv='Content-Type' content='text/html; charset=windows-1252'>
+    <meta charset="utf-8">
     <title>AqualinkD Simulator</title>
-    <meta name='viewport' content='width=device-width'>
-    <meta name='apple-mobile-web-app-capable' content='yes'>
-    <meta name='apple-mobile-web-app-status-bar-style' content='black'>
-    <meta name='apple-mobile-web-app-status-bar-style' content='black'>
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black">
     <link href="aqualinkd.png" rel="apple-touch-icon">
     <link href="aqualinkd.png" rel="icon">
 
     <style>
-        /* Style the tab */
-        .tab {
+        * { box-sizing: border-box; }
+
+        body {
+            margin: 0;
+            padding: 10px;
+            font-family: -apple-system, BlinkMacSystemFont, "Helvetica Neue", Helvetica, Arial, sans-serif;
+            background-color: #ffffff;
+            color: #f4f7fb;
+            -webkit-font-smoothing: antialiased;
+        }
+
+        /* Outer shell, same look as the touch simulator shell */
+        .sim-shell {
+            width: 100%;
+            max-width: 900px;
+            margin: 0 auto;
+            background: #ffffff;
+            border-radius: 16px;
+            border: 1px solid #2c5286;
+            box-shadow: 0 14px 36px rgba(9, 24, 46, 0.34);
             overflow: hidden;
-            border: 1px solid #ccc;
-            background-color: #f1f1f1;
         }
 
-        /* Style the buttons that are used to open the tab content */
-        .tab button {
-            background-color: inherit;
-            float: left;
-            border: none;
-            outline: none;
+        .sim-topbar {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            padding: 12px 20px;
+            min-height: 48px;
+            background: linear-gradient(180deg, #275188 0%, #173760 100%);
+            border-bottom: 1px solid rgba(255, 255, 255, 0.14);
+        }
+
+        .sim-title {
+            font-size: 18px;
+            font-weight: 600;
+            letter-spacing: 0.2px;
+            color: #ffffff;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        /* Tab strip (scrolls sideways on narrow screens) */
+        .sim-tabs {
+            display: flex;
+            gap: 8px;
+            padding: 10px 14px 12px;
+            background: linear-gradient(180deg, #0f223f 0%, #09162a 100%);
+            border-bottom: 1px solid rgba(255, 255, 255, 0.14);
+            overflow-x: auto;
+            scrollbar-width: none;
+            -webkit-overflow-scrolling: touch;
+        }
+
+        .sim-tabs::-webkit-scrollbar { display: none; }
+
+        .sim-tabs.loading {
+            opacity: 0.6;
+            pointer-events: none;
+        }
+
+        .sim-tab {
+            flex: 0 0 auto;
+            padding: 9px 16px;
+            border-radius: 10px;
+            border: 1px solid rgba(255, 255, 255, 0.16);
+            background: linear-gradient(180deg, #285085 0%, #18355d 100%);
+            box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
+            color: #edf4ff;
+            font-family: inherit;
+            font-size: 13px;
+            font-weight: 600;
+            white-space: nowrap;
             cursor: pointer;
-            padding: 14px 16px;
-            transition: 0.3s;
+            transition: transform 0.08s ease, background 0.14s ease, border-color 0.14s ease;
         }
 
-        /* Change background color of buttons on hover */
-        .tab button:hover {
-            background-color: #ddd;
+        .sim-tab:hover { background: linear-gradient(180deg, #3465a4 0%, #214779 100%); }
+        .sim-tab:active { transform: scale(0.97); }
+        .sim-tab:focus-visible { outline: 2px solid #93c5fd; outline-offset: 2px; }
+
+        .sim-tab.active {
+            background: linear-gradient(180deg, #3b76be 0%, #245391 100%);
+            border-color: rgba(147, 197, 253, 0.72);
+            box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25), 0 0 12px rgba(59, 130, 246, 0.28);
         }
 
-        /* Create an active/current tablink class */
-        .tab button.active {
-            background-color: #ccc;
-        }
+        /* Panels. Their inline display is toggled by script and watched by the
+           child simulators, so keep the ids and use style.display only. */
+        .sim-content { background: #ffffff; }
 
-        /* Style the tab content */
-        .tabcontent {
-            display: none;
-            /*padding: 6px 12px;*/
-            border: 1px solid #ccc;
-            border-top: none;
-        }
+        .tabcontent { display: none; }
 
         .tabiframe {
+            display: block;
             width: 100%;
-            height: 620px;
+            height: 560px;
+            border: 0;
+            background: #ffffff;
+        }
+
+        /* The main AqualinkD page manages its own scrolling, give it room */
+        #aqualinka_iframe .tabiframe {
+            height: max(620px, calc(100vh - 150px));
+        }
+
+        @media (max-width: 520px) {
+            body { padding: 6px; }
+            .sim-topbar { padding: 10px 14px; }
+            .sim-title { font-size: 16px; }
         }
     </style>
+</head>
 
-    <script type='text/javascript'>
-        function openPage(evt, pageName) {
-            // Declare all variables
-            var i, tabcontent, tablinks;
+<body>
+    <div class="sim-shell">
+        <div class="sim-topbar">
+            <div class="sim-title">AqualinkD Simulators</div>
+        </div>
 
-            // Get all elements with class="tabcontent" and hide them
-            tabcontent = document.getElementsByClassName("tabcontent");
-            for (i = 0; i < tabcontent.length; i++) {
-                tabcontent[i].style.display = "none";
-            }
+        <div class="sim-tabs loading" id="simTabs" role="tablist" aria-label="Simulators">
+            <button type="button" class="sim-tab" id="tab_aqualinkd" role="tab" data-tab="aqualinkd"
+                aria-controls="aqualinka_iframe" aria-selected="false" tabindex="-1">AqualinkD</button>
+            <button type="button" class="sim-tab" id="tab_allbutton" role="tab" data-tab="allbutton"
+                aria-controls="allbutton_iframe" aria-selected="false" tabindex="-1">Allbutton Simulator</button>
+            <button type="button" class="sim-tab" id="tab_onetouch" role="tab" data-tab="onetouch"
+                aria-controls="onetouch_iframe" aria-selected="false" tabindex="-1">One Touch Simulator</button>
+            <button type="button" class="sim-tab" id="tab_iaqtouch" role="tab" data-tab="iaqtouch"
+                aria-controls="iaqtouch_iframe" aria-selected="false" tabindex="-1">iAqualink Touch Simulator</button>
+            <button type="button" class="sim-tab" id="tab_pda" role="tab" data-tab="pda"
+                aria-controls="aquapda_iframe" aria-selected="false" tabindex="-1">PDA Simulator</button>
+        </div>
 
-            // Get all elements with class="tablinks" and remove the class "active"
-            tablinks = document.getElementsByClassName("tablinks");
-            for (i = 0; i < tablinks.length; i++) {
-                tablinks[i].className = tablinks[i].className.replace(" active", "");
-            }
+        <!-- Tab content. Panel ids are looked up by the child simulators. -->
+        <div class="sim-content">
+            <div id="aqualinka_iframe" class="tabcontent" role="tabpanel" aria-labelledby="tab_aqualinkd">
+                <iframe id="frame_aqualinkd" title="AqualinkD" src="./" class="tabiframe"></iframe>
+            </div>
 
-            // Show the current tab, and add an "active" class to the button that opened the tab
-            document.getElementById(pageName).style.display = "block";
+            <div id="allbutton_iframe" class="tabcontent" role="tabpanel" aria-labelledby="tab_allbutton">
+                <iframe id="frame_allbutton" title="Allbutton Simulator" src="allbutton_sim.html" class="tabiframe"></iframe>
+            </div>
 
-            if (evt != null) {
-              evt.currentTarget.className += " active";
-            } else {
-              document.getElementById('opentab').className += " active";
+            <div id="onetouch_iframe" class="tabcontent" role="tabpanel" aria-labelledby="tab_onetouch">
+                <iframe id="frame_onetouch" title="One Touch Simulator" src="onetouch_sim.html" class="tabiframe"></iframe>
+            </div>
+
+            <div id="iaqtouch_iframe" class="tabcontent" role="tabpanel" aria-labelledby="tab_iaqtouch">
+                <iframe id="frame_iaqtouch" title="iAqualink Touch Simulator" src="iaqtouch_sim.html" class="tabiframe"></iframe>
+            </div>
+
+            <div id="aquapda_iframe" class="tabcontent" role="tabpanel" aria-labelledby="tab_pda">
+                <iframe id="frame_pda" title="PDA Simulator" src="aquapda_sim.html" class="tabiframe"></iframe>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // key -> panel div id, iframe id, and whether the iframe is auto-sized to its content
+        var TABS = {
+            aqualinkd: { panel: 'aqualinka_iframe', frame: 'frame_aqualinkd', fit: false },
+            allbutton: { panel: 'allbutton_iframe', frame: 'frame_allbutton', fit: true },
+            onetouch:  { panel: 'onetouch_iframe',  frame: 'frame_onetouch',  fit: true },
+            iaqtouch:  { panel: 'iaqtouch_iframe',  frame: 'frame_iaqtouch',  fit: true },
+            pda:       { panel: 'aquapda_iframe',   frame: 'frame_pda',       fit: true }
+        };
+        var ORDER = ['aqualinkd', 'allbutton', 'onetouch', 'iaqtouch', 'pda'];
+        var MIN_FIT_HEIGHT = 320;
+        var DEFAULT_TAB = 'aqualinkd';
+
+        var current = null;
+        var ready = false;
+
+        function tabButton(key) { return document.getElementById('tab_' + key); }
+        function panelOf(key) { return document.getElementById(TABS[key].panel); }
+
+        // Size a simulator iframe to its content (same-origin only; otherwise keep the CSS height)
+        function fit(key) {
+            var t = TABS[key];
+            if (!t || !t.fit) return;
+            var f = document.getElementById(t.frame);
+            try {
+                var doc = f.contentDocument;
+                if (!doc || !doc.documentElement) return;
+                var h = Math.ceil(doc.documentElement.getBoundingClientRect().height);
+                if (!h) return; // hidden or not laid out yet
+                h = Math.max(h, MIN_FIT_HEIGHT);
+                var cur = parseInt(f.style.height, 10) || f.offsetHeight;
+                if (Math.abs(h - cur) > 1) {
+                    f.style.height = h + 'px';
+                }
+            } catch (e) {
+                // cross-origin or not loaded, leave the default height
             }
         }
 
+        function watchSize(key) {
+            var t = TABS[key];
+            if (!t.fit) return;
+            var f = document.getElementById(t.frame);
+            try {
+                var win = f.contentWindow;
+                if (win && win.ResizeObserver) {
+                    new win.ResizeObserver(function () { fit(key); }).observe(win.document.documentElement);
+                } else {
+                    setInterval(function () { if (current === key) fit(key); }, 500);
+                }
+            } catch (e) {
+                setInterval(function () { if (current === key) fit(key); }, 500);
+            }
+        }
+
+        function setHash(key) {
+            try {
+                history.replaceState(null, '', '#' + key);
+            } catch (e) { /* file:// or sandboxed, ignore */ }
+        }
+
+        // Show one tab. Only the previous and new panels are touched, because the
+        // child simulators start/stop their websockets when their panel changes.
+        function showTab(key) {
+            if (!TABS[key] || key === current) return;
+
+            if (current) {
+                panelOf(current).style.display = 'none';
+                var old = tabButton(current);
+                old.classList.remove('active');
+                old.setAttribute('aria-selected', 'false');
+                old.setAttribute('tabindex', '-1');
+            }
+
+            panelOf(key).style.display = 'block';
+            var btn = tabButton(key);
+            btn.classList.add('active');
+            btn.setAttribute('aria-selected', 'true');
+            btn.setAttribute('tabindex', '0');
+            btn.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+
+            current = key;
+            fit(key);
+        }
+
+        function keyFromHash() {
+            var k = (window.location.hash || '').replace(/^#/, '');
+            return TABS[k] ? k : DEFAULT_TAB;
+        }
+
+        function onTabKeydown(e) {
+            var i = ORDER.indexOf(current);
+            var next = null;
+            if (e.key === 'ArrowRight') next = ORDER[(i + 1) % ORDER.length];
+            else if (e.key === 'ArrowLeft') next = ORDER[(i - 1 + ORDER.length) % ORDER.length];
+            else if (e.key === 'Home') next = ORDER[0];
+            else if (e.key === 'End') next = ORDER[ORDER.length - 1];
+            if (next) {
+                e.preventDefault();
+                showTab(next);
+                setHash(next);
+                tabButton(next).focus();
+            }
+        }
+
+        function init() {
+            var bar = document.getElementById('simTabs');
+
+            // Hide every panel first (same as before), then show the chosen one.
+            // This runs on window load, after the iframes have loaded and their
+            // simulators are watching their panel for visibility changes.
+            ORDER.forEach(function (k) { panelOf(k).style.display = 'none'; });
+
+            ORDER.forEach(function (k) {
+                tabButton(k).addEventListener('click', function () {
+                    if (!ready) return;
+                    showTab(k);
+                    setHash(k);
+                });
+                watchSize(k);
+            });
+            bar.addEventListener('keydown', onTabKeydown);
+
+            ready = true;
+            bar.classList.remove('loading');
+            showTab(keyFromHash());
+
+            window.addEventListener('hashchange', function () { showTab(keyFromHash()); });
+        }
+
+        window.addEventListener('load', init);
     </script>
-
-<body onload="openPage(null, 'aqualinka_iframe');">
-    <div class="wrapper">
-        <div class="tab">
-            <button id="opentab" class="tablinks" onclick="openPage(event, 'aqualinka_iframe')">AqualinkD</button>
-            <button class="tablinks" onclick="openPage(event, 'allbutton_iframe')">Allbutton Simulator</button>
-            <button class="tablinks" onclick="openPage(event, 'onetouch_iframe')">One Touch Simulator</button>
-            <button class="tablinks" onclick="openPage(event, 'iaqtouch_iframe')">iAqualink Touch Simulator</button>
-            <button class="tablinks" onclick="openPage(event, 'aquapda_iframe')">PDA Simulator</button>
-        </div>
-
-        <!-- Tab content -->
-        <div id="aqualinka_iframe" class="tabcontent">
-            <iframe id="aqd" src="./" class="tabiframe"></iframe>
-        </div>
-
-        <div id="allbutton_iframe" class="tabcontent">
-            <iframe id="aqd" src="allbutton_sim.html" class="tabiframe"></iframe>
-        </div>
-
-        <div id="onetouch_iframe" class="tabcontent">
-            <iframe id="aqd" src="onetouch_sim.html" class="tabiframe"></iframe>
-        </div>
-
-        <div id="aquapda_iframe" class="tabcontent">
-            <iframe id="aqd" src="aquapda_sim.html" class="tabiframe"></iframe>
-        </div>
-
-        <div id="iaqtouch_iframe" class="tabcontent">
-            <iframe id="aqd" src="iaqtouch_sim.html" class="tabiframe"></iframe>
-        </div>
-    
-    </div>
 </body>
 
 </html>
