@@ -10,6 +10,25 @@
 #   curl --silent "https://raw.githubusercontent.com/sfeakes/AqualinkD/master/version.h" | grep AQUALINKD_VERSION | cut -d '"' -f 2
 #
 
+echo "This script has been updated!"
+echo "Please use 'curl -fsSL https://raw.githubusercontent.com/aqualinkd/AqualinkD/master/release/remote_install.sh | sudo bash -s -- latest' to install AqualinkD"
+
+while true; do
+  read -p "Continue install with this script? (y/n): " response
+  case $response in
+    [yY] )
+      echo "Continuing..."
+      break
+      ;;
+    [nN] )
+      echo "Exiting..."
+      exit 0
+      ;;
+    * )
+      echo "Invalid input. Please enter y or n."
+      ;;
+  esac
+done
 
 NAME="AqualinkD"
 SOURCE_LOCATION="/extras/aqua.sh"
@@ -28,9 +47,9 @@ function print_usage {
   echoerr "$0 release      <- Download & install latest $NAME stable release."
   echoerr "$0 latest       <- Download & install latest $NAME version. (development release)"
   echoerr "$0 force_latest <- Force latest option (don't run any version checks)"
-  echoerr "$0 install      <- Install to local filesystem, (config files will no be overwritten)"
+  echoerr "$0 install      <- Install to local filesystem, (config files will not be overwritten)"
   echoerr "$0 clean        <- Remove everything, including configuration files"
-  echoerr "$0 <option> downloadonly  <- Download using one of above options, but don't unstall"
+  echoerr "$0 <option> downloadonly  <- Download using one of above options, but don't install"
   echoerr ""
 }
 

@@ -1,0 +1,42 @@
+#!/bin/sh
+#
+# Generate self-signed ECC certificates
+
+#cd `dirname $0`
+
+# Create cnf for adding SAN DNS:aqualinkd.local
+cat > cnf <<EOF
+[SAN]
+subjectAltName=DNS:aqualinkd.local
+EOF
+
+# Generate CA
+# Important: CN names must be different for CA and client/server certs
+openssl ecparam -noout -name prime256v1 -genkey -out ca.key
+openssl req -x509 -new -key ca.key -days 3650 -subj /CN=AqualinkD -out ca.crt
+
+# Generate server cert
+openssl ecparam -noout -name prime256v1 -genkey -out server.key
+openssl req -new -sha256 -key server.key -days 3650 -subj /CN=server -out server.csr
+openssl x509 -req -sha256 -in server.csr -extensions SAN -extfile cnf \
+  -CAkey ca.key -CA ca.crt -CAcreateserial -days 3650 -out server.crt
+
+# Generate client cert
+openssl ecparam -noout -name prime256v1 -genkey -out client.key
+openssl req -new -sha256 -key client.key -days 3650 -subj /CN=client -out client.csr
+openssl x509 -req -sha256 -in client.csr -extensions SAN -extfile cnf \
+  -CAkey ca.key -CA ca.crt -CAcreateserial -days 3650 -out client.crt
+
+# Verify
+openssl verify -verbose -CAfile ca.crt server.crt
+openssl verify -verbose -CAfile ca.crt client.crt
+
+# Inspect
+# openssl x509 -text -noout -ext subjectAltName -in server.crt
+
+# Create links to valid file names we want for HTTPS server
+ln -s ./server.crt ./crt.pem
+ln -s ./server.key ./key.pem
+
+# If we want 2 way auth, add the ca.   ie server validates client and client validates server
+#ln -s ./ca.crt ./ca.pem  

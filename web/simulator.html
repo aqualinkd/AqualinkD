@@ -1,370 +1,307 @@
 <!DOCTYPE html>
-<html lang='en'>
+<html lang="en">
 
 <head>
-    <meta http-equiv='Content-Type' content='text/html; charset=windows-1252'>
+    <meta charset="utf-8">
     <title>AqualinkD Simulator</title>
-    <meta name='viewport' content='width=device-width'>
-    <meta name='apple-mobile-web-app-capable' content='yes'>
-    <meta name='apple-mobile-web-app-status-bar-style' content='black'>
-    <meta name='apple-mobile-web-app-status-bar-style' content='black'>
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black">
     <link href="aqualinkd.png" rel="apple-touch-icon">
     <link href="aqualinkd.png" rel="icon">
+
     <style>
-        html {}
+        * { box-sizing: border-box; }
 
         body {
-            font-family: 'HelveticaNeue-Light', 'Helvetica Neue Light', 'Helvetica Neue', Helvetica, Arial, 'Lucida Grande', sans-serif;
-            font-weight: 300;
-            background-color: white;
-            color: #000000;
-            margin: 0 !important;
-            padding: 0 !important;
-        }
-
-        table {
-            background-color: rgb(221, 221, 221);
+            margin: 0;
             padding: 10px;
+            font-family: -apple-system, BlinkMacSystemFont, "Helvetica Neue", Helvetica, Arial, sans-serif;
+            background-color: #ffffff;
+            color: #f4f7fb;
+            -webkit-font-smoothing: antialiased;
         }
 
-        th {
-            background-color: white;
+        /* Outer shell, same look as the touch simulator shell */
+        .sim-shell {
+            width: 100%;
+            max-width: 900px;
+            margin: 0 auto;
+            background: #ffffff;
+            border-radius: 16px;
+            border: 1px solid #2c5286;
+            box-shadow: 0 14px 36px rgba(9, 24, 46, 0.34);
+            overflow: hidden;
         }
 
-        input[type=button],
-        input[type=submit],
-        input[type=reset] {
-            background-color: rgb(165, 165, 165);
-            border: none;
-            color: rgb(0, 0, 0);
-            padding: 2px 2px;
-            text-decoration: none;
-            margin: 0px 0px;
-            min-width: 70px;
-            border-radius: 70px;
+        .sim-topbar {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            padding: 12px 20px;
+            min-height: 48px;
+            background: linear-gradient(180deg, #275188 0%, #173760 100%);
+            border-bottom: 1px solid rgba(255, 255, 255, 0.14);
         }
 
-        .led {
-            border-radius: calc(var(--tile_icon-height) / 2);
-            border-radius: 20px;
-            height: 20px;
-            width: 20px;
-            text-align: center;
-            vertical-align: middle;
-            filter: alpha(opacity=100);
-            opacity: 1.0;
+        .sim-title {
+            font-size: 18px;
+            font-weight: 600;
+            letter-spacing: 0.2px;
+            color: #ffffff;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
         }
 
-        .on {
-            background-color: rgb(255, 0, 0);
+        /* Tab strip (scrolls sideways on narrow screens) */
+        .sim-tabs {
+            display: flex;
+            gap: 8px;
+            padding: 10px 14px 12px;
+            background: linear-gradient(180deg, #0f223f 0%, #09162a 100%);
+            border-bottom: 1px solid rgba(255, 255, 255, 0.14);
+            overflow-x: auto;
+            scrollbar-width: none;
+            -webkit-overflow-scrolling: touch;
         }
 
-        .off {
-            background-color: rgb(116, 116, 116);
+        .sim-tabs::-webkit-scrollbar { display: none; }
+
+        .sim-tabs.loading {
+            opacity: 0.6;
+            pointer-events: none;
+        }
+
+        .sim-tab {
+            flex: 0 0 auto;
+            padding: 9px 16px;
+            border-radius: 10px;
+            border: 1px solid rgba(255, 255, 255, 0.16);
+            background: linear-gradient(180deg, #285085 0%, #18355d 100%);
+            box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
+            color: #edf4ff;
+            font-family: inherit;
+            font-size: 13px;
+            font-weight: 600;
+            white-space: nowrap;
+            cursor: pointer;
+            transition: transform 0.08s ease, background 0.14s ease, border-color 0.14s ease;
+        }
+
+        .sim-tab:hover { background: linear-gradient(180deg, #3465a4 0%, #214779 100%); }
+        .sim-tab:active { transform: scale(0.97); }
+        .sim-tab:focus-visible { outline: 2px solid #93c5fd; outline-offset: 2px; }
+
+        .sim-tab.active {
+            background: linear-gradient(180deg, #3b76be 0%, #245391 100%);
+            border-color: rgba(147, 197, 253, 0.72);
+            box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25), 0 0 12px rgba(59, 130, 246, 0.28);
+        }
+
+        /* Panels. Their inline display is toggled by script and watched by the
+           child simulators, so keep the ids and use style.display only. */
+        .sim-content { background: #ffffff; }
+
+        .tabcontent { display: none; }
+
+        .tabiframe {
+            display: block;
+            width: 100%;
+            height: 560px;
+            border: 0;
+            background: #ffffff;
+        }
+
+        /* The main AqualinkD page manages its own scrolling, give it room */
+        #aqualinka_iframe .tabiframe {
+            height: max(620px, calc(100vh - 150px));
+        }
+
+        @media (max-width: 520px) {
+            body { padding: 6px; }
+            .sim-topbar { padding: 10px 14px; }
+            .sim-title { font-size: 16px; }
         }
     </style>
+</head>
 
-    <script type='text/javascript'>
-        function send(source) {
-            console.log("from" + source.id);
+<body>
+    <div class="sim-shell">
+        <div class="sim-topbar">
+            <div class="sim-title">AqualinkD Simulators</div>
+        </div>
 
-            var cmd = {};
-            switch (source.id) {
-                case "Filter_Pump_button":
-                    cmd.raw = "0x02";
-                    break;
-                case "Spa_Mode_button":
-                    cmd.raw = "0x01";
-                    break;
-                case "Aux_1_button":
-                    cmd.raw = "0x05";
-                    break;
-                case "Aux_2_button":
-                    cmd.raw = "0x0a";
-                    break;
-                case "Aux_3_button":
-                    cmd.raw = "0x0f";
-                    break;
-                case "Aux_4_button":
-                    cmd.raw = "0x06";
-                    break;
-                case "Aux_5_button":
-                    cmd.raw = "0x0b";
-                    break;
-                case "Aux_6_button":
-                    cmd.raw = "0x10";
-                    break;
-                case "Aux_7_button":
-                    cmd.raw = "0x15";
-                    break;
-                case "Pool_Heater_button":
-                    cmd.raw = "0x12";
-                    break;
-                case "Spa_Heater_button":
-                    cmd.raw = "0x17";
-                    break;
-                case "Solar_Heater_button":
-                    cmd.raw = "0x1c";
-                    break;
-                case "B_menu":
-                    cmd.raw = "0x09";
-                    break;
-                case "B_cancel":
-                    cmd.raw = "0x0e";
-                    break;
-                case "B_back":
-                    cmd.raw = "0x13";
-                    break;
-                case "B_forward":
-                    cmd.raw = "0x18";
-                    break;
-                case "B_enter":
-                    cmd.raw = "0x1d";
-                    break;
-                case "B_hold":
-                    cmd.raw = "0x19";
-                    break;
-                case "B_overide":
-                    cmd.raw = "0x1c";
-                    break;
-                default:
-                    alert("Unknown button");
-                    return;
-                    break;
-            }
+        <div class="sim-tabs loading" id="simTabs" role="tablist" aria-label="Simulators">
+            <button type="button" class="sim-tab" id="tab_aqualinkd" role="tab" data-tab="aqualinkd"
+                aria-controls="aqualinka_iframe" aria-selected="false" tabindex="-1">AqualinkD</button>
+            <button type="button" class="sim-tab" id="tab_allbutton" role="tab" data-tab="allbutton"
+                aria-controls="allbutton_iframe" aria-selected="false" tabindex="-1">Allbutton Simulator</button>
+            <button type="button" class="sim-tab" id="tab_onetouch" role="tab" data-tab="onetouch"
+                aria-controls="onetouch_iframe" aria-selected="false" tabindex="-1">One Touch Simulator</button>
+            <button type="button" class="sim-tab" id="tab_iaqtouch" role="tab" data-tab="iaqtouch"
+                aria-controls="iaqtouch_iframe" aria-selected="false" tabindex="-1">iAqualink Touch Simulator</button>
+            <button type="button" class="sim-tab" id="tab_pda" role="tab" data-tab="pda"
+                aria-controls="aquapda_iframe" aria-selected="false" tabindex="-1">PDA Simulator</button>
+        </div>
 
-            send_command(cmd);
-        }
+        <!-- Tab content. Panel ids are looked up by the child simulators. -->
+        <div class="sim-content">
+            <div id="aqualinka_iframe" class="tabcontent" role="tabpanel" aria-labelledby="tab_aqualinkd">
+                <iframe id="frame_aqualinkd" title="AqualinkD" src="./" class="tabiframe"></iframe>
+            </div>
 
+            <div id="allbutton_iframe" class="tabcontent" role="tabpanel" aria-labelledby="tab_allbutton">
+                <iframe id="frame_allbutton" title="Allbutton Simulator" src="allbutton_sim.html" class="tabiframe"></iframe>
+            </div>
 
-        function update_status(data) {
-    
-            if (document.getElementById("status").getAttribute("raw") != data.status) {
-              document.getElementById("status_three").innerHTML = document.getElementById("status_two").innerHTML;
-              document.getElementById("status_two").innerHTML = document.getElementById("status").innerHTML;
-              document.getElementById("status").innerHTML = data.status;
-              document.getElementById("status").setAttribute("raw", data.status);
-            } 
+            <div id="onetouch_iframe" class="tabcontent" role="tabpanel" aria-labelledby="tab_onetouch">
+                <iframe id="frame_onetouch" title="One Touch Simulator" src="onetouch_sim.html" class="tabiframe"></iframe>
+            </div>
 
-            for (var obj in data.leds) {
-                if ((led = document.getElementById(obj.toString() + "_led")) == null) {
-                    //console.log("Error " + obj.toString() + " LED not found");
-                    return;
-                }
-                if (data.leds[obj] == "on") {
-                    led.classList.add("on");
-                    led.classList.remove("off");
-                } else {
-                    led.classList.add("off");
-                    led.classList.remove("on");
-                }
-            }
-        }
+            <div id="iaqtouch_iframe" class="tabcontent" role="tabpanel" aria-labelledby="tab_iaqtouch">
+                <iframe id="frame_iaqtouch" title="iAqualink Touch Simulator" src="iaqtouch_sim.html" class="tabiframe"></iframe>
+            </div>
 
+            <div id="aquapda_iframe" class="tabcontent" role="tabpanel" aria-labelledby="tab_pda">
+                <iframe id="frame_pda" title="PDA Simulator" src="aquapda_sim.html" class="tabiframe"></iframe>
+            </div>
+        </div>
+    </div>
 
-        function set_labels(data) {
-            for (var obj in data) {
-                if ((button = document.getElementById(obj + "_button")) != null && data[obj] != "NONE") {
-                    button.value = data[obj];
-                }
-            }
-        }
+    <script>
+        // key -> panel div id, iframe id, and whether the iframe is auto-sized to its content
+        var TABS = {
+            aqualinkd: { panel: 'aqualinka_iframe', frame: 'frame_aqualinkd', fit: false },
+            allbutton: { panel: 'allbutton_iframe', frame: 'frame_allbutton', fit: true },
+            onetouch:  { panel: 'onetouch_iframe',  frame: 'frame_onetouch',  fit: true },
+            iaqtouch:  { panel: 'iaqtouch_iframe',  frame: 'frame_iaqtouch',  fit: true },
+            pda:       { panel: 'aquapda_iframe',   frame: 'frame_pda',       fit: true }
+        };
+        var ORDER = ['aqualinkd', 'allbutton', 'onetouch', 'iaqtouch', 'pda'];
+        var MIN_FIT_HEIGHT = 320;
+        var DEFAULT_TAB = 'aqualinkd';
 
-        function get_appropriate_ws_url() {
-            var pcol;
-            var u = document.URL;
-            /*
-             * We open the websocket encrypted if this page came on an
-             * https:// url itself, otherwise unencrypted
-             */
-            if (u.substring(0, 5) == "https") {
-                pcol = "wss://";
-                u = u.substr(8);
-            } else {
-                pcol = "ws://";
-                if (u.substring(0, 4) == "http")
-                    u = u.substr(7);
-            }
-            u = u.split('/');
-            //alert (pcol + u[0] + ":6500");
-            return pcol + u[0];
-        }
-        /* dumb increment protocol */
-        var socket_di;
+        var current = null;
+        var ready = false;
 
-        function startWebsockets() {
-            socket_di = new WebSocket(get_appropriate_ws_url());
+        function tabButton(key) { return document.getElementById('tab_' + key); }
+        function panelOf(key) { return document.getElementById(TABS[key].panel); }
+
+        // Size a simulator iframe to its content (same-origin only; otherwise keep the CSS height)
+        function fit(key) {
+            var t = TABS[key];
+            if (!t || !t.fit) return;
+            var f = document.getElementById(t.frame);
             try {
-                socket_di.onopen = function () {
-                    // success!
-                    start_simulator();
+                var doc = f.contentDocument;
+                if (!doc || !doc.documentElement) return;
+                var h = Math.ceil(doc.documentElement.getBoundingClientRect().height);
+                if (!h) return; // hidden or not laid out yet
+                h = Math.max(h, MIN_FIT_HEIGHT);
+                var cur = parseInt(f.style.height, 10) || f.offsetHeight;
+                if (Math.abs(h - cur) > 1) {
+                    f.style.height = h + 'px';
                 }
-                socket_di.onmessage = function got_packet(msg) {
-                    document.getElementById("status").classList.remove("error");
-                    var data = JSON.parse(msg.data);
-                    if (data.type == 'status') {
-                        update_status(data);
-                    } else if (data.type == 'devices') {
-                        //update_status(data);
-                    } else if (data.type == 'aux_labels') {
-                        set_labels(data);
-                    }
-                }
-                socket_di.onclose = function () {
-                    // something went wrong
-                    document.getElementById("status").innerHTML = '  !!! Connection error !!!  '
-                    document.getElementById("status").classList.add("error");
-                    // Try to reconnect every 5 seconds.
-                    setTimeout(function () {
-                        startWebsockets();
-                    }, 5000);
-                }
-            } catch (exception) {
-                alert('<p>Error' + exception);
+            } catch (e) {
+                // cross-origin or not loaded, leave the default height
             }
         }
 
-        function start_simulator() {
-            var msg = {
-                command: "simulator"
-            };
-            socket_di.send(JSON.stringify(msg));
-
-            /*
-                    var msg = {
-                        command: "simulator"
-                    };
-                    socket_di.send(JSON.stringify(msg));*/
+        function watchSize(key) {
+            var t = TABS[key];
+            if (!t.fit) return;
+            var f = document.getElementById(t.frame);
+            try {
+                var win = f.contentWindow;
+                if (win && win.ResizeObserver) {
+                    new win.ResizeObserver(function () { fit(key); }).observe(win.document.documentElement);
+                } else {
+                    setInterval(function () { if (current === key) fit(key); }, 500);
+                }
+            } catch (e) {
+                setInterval(function () { if (current === key) fit(key); }, 500);
+            }
         }
 
-        function send_command(cmd) {
-            socket_di.send(JSON.stringify(cmd));
+        function setHash(key) {
+            try {
+                history.replaceState(null, '', '#' + key);
+            } catch (e) { /* file:// or sandboxed, ignore */ }
         }
 
-        function reset() {
-            socket_di.send("reset\n");
+        // Show one tab. Only the previous and new panels are touched, because the
+        // child simulators start/stop their websockets when their panel changes.
+        function showTab(key) {
+            if (!TABS[key] || key === current) return;
+
+            if (current) {
+                panelOf(current).style.display = 'none';
+                var old = tabButton(current);
+                old.classList.remove('active');
+                old.setAttribute('aria-selected', 'false');
+                old.setAttribute('tabindex', '-1');
+            }
+
+            panelOf(key).style.display = 'block';
+            var btn = tabButton(key);
+            btn.classList.add('active');
+            btn.setAttribute('aria-selected', 'true');
+            btn.setAttribute('tabindex', '0');
+            btn.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+
+            current = key;
+            fit(key);
+        }
+
+        function keyFromHash() {
+            var k = (window.location.hash || '').replace(/^#/, '');
+            return TABS[k] ? k : DEFAULT_TAB;
+        }
+
+        function onTabKeydown(e) {
+            var i = ORDER.indexOf(current);
+            var next = null;
+            if (e.key === 'ArrowRight') next = ORDER[(i + 1) % ORDER.length];
+            else if (e.key === 'ArrowLeft') next = ORDER[(i - 1 + ORDER.length) % ORDER.length];
+            else if (e.key === 'Home') next = ORDER[0];
+            else if (e.key === 'End') next = ORDER[ORDER.length - 1];
+            if (next) {
+                e.preventDefault();
+                showTab(next);
+                setHash(next);
+                tabButton(next).focus();
+            }
         }
 
         function init() {
-            startWebsockets();
+            var bar = document.getElementById('simTabs');
+
+            // Hide every panel first (same as before), then show the chosen one.
+            // This runs on window load, after the iframes have loaded and their
+            // simulators are watching their panel for visibility changes.
+            ORDER.forEach(function (k) { panelOf(k).style.display = 'none'; });
+
+            ORDER.forEach(function (k) {
+                tabButton(k).addEventListener('click', function () {
+                    if (!ready) return;
+                    showTab(k);
+                    setHash(k);
+                });
+                watchSize(k);
+            });
+            bar.addEventListener('keydown', onTabKeydown);
+
+            ready = true;
+            bar.classList.remove('loading');
+            showTab(keyFromHash());
+
+            window.addEventListener('hashchange', function () { showTab(keyFromHash()); });
         }
+
+        window.addEventListener('load', init);
     </script>
-
-
-
-    <body onload="init();">
-        <div class="wrapper">
-
-            <table border='0' id="deviceList">
-                
-                <tr>
-                    <td colspan="12" align="center"><label id="status_three">&nbsp;</label></td>
-                </tr>
-                <tr>
-                    <td colspan="12" align="center"><label id="status_two">&nbsp;</label></td>
-                </tr>
-            
-                <tr>
-                    <th colspan="12"><label id="status">AqualinkD</label></th>
-                </tr>
-                <tr>
-                    <td align="right">
-                        <div id="Filter_Pump_led" class="led off"></div>
-                    </td>
-                    <td align="left">
-                        <input id="Filter_Pump_button" type="button" onclick="send(this);" value="Filter Pump">
-                    </td>
-                    <td align="right">
-                        <div id="Spa_Mode_led" class="led off"></div>
-                    </td>
-                    <td align="left">
-                        <input id="Spa_Mode_button" type="button" onclick="send(this);" value="Spa Mode">
-                    </td>
-                    <td align="right">
-                        <div id="Aux_1_led" class="led off"></div>
-                    </td>
-                    <td align="left">
-                        <input id="Aux_1_button" type="button" onclick="send(this);" value="AUX1">
-                    </td>
-                    <td align="right">
-                        <div id="Aux_2_led" class="led off"></div>
-                    </td>
-                    <td align="left">
-                        <input id="Aux_2_button" type="button" onclick="send(this);" value="AUX2">
-                    </td>
-                    <td align="right">
-                        <div id="Aux_3_led" class="led off"></div>
-                    </td>
-                    <td align="left">
-                        <input id="Aux_3_button" type="button" onclick="send(this);" value="AUX3">
-                    </td>
-                    <td align="right">
-                        <div id="Aux_4_led" class="led off"></div>
-                    </td>
-                    <td align="left">
-                        <input id="Aux_4_button" type="button" onclick="send(this);" value="AUX4">
-                    </td>
-                </tr>
-                <tr>
-                    <td align="right">
-                        <div id="Aux_5_led" class="led off"></div>
-                    </td>
-                    <td align="left">
-                        <input id="Aux_5_button" type="button" onclick="send(this);" value="AUX5">
-                    </td>
-                    <td align="right">
-                        <div id="Aux_6_led" class="led off"></div>
-                    </td>
-                    <td align="left">
-                        <input id="Aux_6_button" type="button" onclick="send(this);" value="AUX6">
-                    </td>
-                    <td align="right">
-                        <div id="Aux_7_led" class="led off"></div>
-                    </td>
-                    <td align="left">
-                        <input id="Aux_7_button" type="button" onclick="send(this);" value="AUX7">
-                    </td>
-                    <td align="right">
-                        <div id="Pool_Heater_led" class="led off"></div>
-                    </td>
-                    <td align="left">
-                        <input id="Pool_Heater_button" type="button" onclick="send(this);" value="Pool Heater">
-                    </td>
-                    <td align="right">
-                        <div id="Spa_Heater_led" class="led off"></div>
-                    </td>
-                    <td align="left">
-                        <input id="Spa_Heater_button" type="button" onclick="send(this);" value="Spa Heater">
-                    </td>
-                    <td align="right">
-                        <div id="Solar_Heater_led" class="led off"></div>
-                    </td>
-                    <td align="left">
-                        <input id="Solar_Heater_button" type="button" onclick="send(this);" value="Solar Heater">
-                    </td>
-                </tr>
-                <tr>
-                    <TD>&nbsp;</TD>
-                </tr>
-                <tr>
-                    <td align="center" colspan="2">
-                        <input type="button" onclick="send(this);" id="B_menu" value="Menu">
-                    </td>
-                    <td align="center" colspan="2">
-                        <input type="button" onclick="send(this);" id="B_cancel" value="Cancel">
-                    </td>
-                    <td align="center" colspan="2">
-                        <input type="button" onclick="send(this);" id="B_back" value="Back <">
-                    </td>
-                    <td align="center" colspan="2">
-                        <input type="button" onclick="send(this);" id="B_forward" value="Forward >">
-                    </td>
-                    <td align="center" colspan="2">
-                        <input type="button" onclick="send(this);" id="B_enter" value="Enter *">
-                    </td>
-                </tr>
-            </table>
-        </div>
-    </body>
+</body>
 
 </html>
