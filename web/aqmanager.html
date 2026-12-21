@@ -233,6 +233,14 @@
     font-size: small;
   }
 
+  .git_build {
+    font-size: x-small;
+    font-weight: 500;
+    background-color: #ff0000;
+    padding: 0.1em 0.3em; /* vertical | left & right (inside the background) */
+    border-radius: 0.5em;    /* rounded corners */
+  }
+
   .toggle {
     cursor: pointer;
     display: inline-block;
@@ -1837,9 +1845,10 @@
     try {
       let displayedVersion = data['aqualinkd_version'];
       if(data['git_revision']) {
-        displayedVersion += " " + data['git_revision'];
+        displayedVersion += " <span class='git_build'>" + data['git_revision'] + "</span>";
       }
-      document.getElementById("aqualinkdversion").textContent = displayedVersion;
+      //document.getElementById("aqualinkdversion").textContent = displayedVersion;
+      document.getElementById("aqualinkdversion").innerHTML = displayedVersion;
     } catch (e) {}
     if(data['deamonized'] == 'off') {
       //console.log("deamonized=" + data['deamonized'] + " Need to rename Restart to Reload");

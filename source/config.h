@@ -227,7 +227,7 @@ typedef enum cfg_value_type{
 
 #define CFG_PERSISTANT        (1 << 0) // Don't free memory, things referance the pointer
 #define CFG_GRP_ADVANCED      (1 << 1) // Show in group advanced
-#define CFG_READONLY          (1 << 2) // Don't show in UI, but do write to CFG file. (Maybe display in UI but no edit)
+#define CFG_READONLY          (1 << 2) // Don't show in UI, but do write to CFG file.
 #define CFG_HIDE              (1 << 3) // Don't show in any UI listing, don't write to CFG file.
 //#define CFG_READONLY          (1 << 4) // Don't show in UI, but do write to CFG file.
 #define CFG_PASSWD_MASK       (1 << 4) // Mask password with *****

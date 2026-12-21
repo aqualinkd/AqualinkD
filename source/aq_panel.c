@@ -1367,7 +1367,7 @@ void initPanelButtons(struct aqualinkdata *aqdata, bool rs, int size, bool combo
 
     aqdata->aqbuttons[index].led = &aqdata->aqualinkleds[led_index++];  
     aqdata->aqbuttons[index].led->state = LED_S_UNKNOWN;  // Since there is no LED in data, set to off and allow messages to turn it on
-    aqdata->aqbuttons[index].label = name2label(BTN_AUXC1);
+    aqdata->aqbuttons[index].label = name2label(BTN_AUXC5);
     aqdata->aqbuttons[index].name = BTN_AUXC5;
     aqdata->aqbuttons[index].code = KEY_AUXC5;
     aqdata->aqbuttons[index].special_mask = 0;
@@ -1441,7 +1441,7 @@ void initPanelButtons(struct aqualinkdata *aqdata, bool rs, int size, bool combo
 
     aqdata->aqbuttons[index].led = &aqdata->aqualinkleds[led_index++];  
     aqdata->aqbuttons[index].led->state = LED_S_UNKNOWN;  // Since there is no LED in data, set to off and allow messages to turn it on
-    aqdata->aqbuttons[index].label = name2label(BTN_AUXD1);
+    aqdata->aqbuttons[index].label = name2label(BTN_AUXD5);
     aqdata->aqbuttons[index].name = BTN_AUXD5;
     aqdata->aqbuttons[index].code = KEY_AUXD5;
     aqdata->aqbuttons[index].special_mask = 0;

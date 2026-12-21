@@ -225,7 +225,7 @@ void init_parameters (struct aqconfig * parms)
   _cfgParams[_numCfgParams].name = CFG_N_passive_serial_port;
   _cfgParams[_numCfgParams].config_mask |= CFG_GRP_ADVANCED;
   _cfgParams[_numCfgParams].config_mask |= CFG_READONLY; // Take out once below is working
-  _cfgParams[_numCfgParams].config_mask |= CFG_HIDE; 
+  //_cfgParams[_numCfgParams].config_mask |= CFG_HIDE; 
   _cfgParams[_numCfgParams].config_mask |= CFG_FORCE_RESTART;
   _cfgParams[_numCfgParams].default_value = (void *)_dcfg_null;
 
@@ -252,6 +252,7 @@ void init_parameters (struct aqconfig * parms)
   _cfgParams[_numCfgParams].value_ptr = &_aqconfig_.mg_log_level;
   _cfgParams[_numCfgParams].value_type = CFG_INT; // Set with _aqconfig_.log_level = text2elevel(cleanalloc(value));
   _cfgParams[_numCfgParams].name = CFG_N_MG_log_level;
+  _cfgParams[_numCfgParams].config_mask |= CFG_GRP_ADVANCED;
   _cfgParams[_numCfgParams].config_mask |= CFG_READONLY;
   _cfgParams[_numCfgParams].default_value = (void *) &_dcfg_zero;
 
@@ -2483,6 +2484,10 @@ bool writeCfg (struct aqualinkdata *aqdata)
             fprintf(fp, "%s=%s\n", _cfgParams[i].name, loglevel2cgn_name(_aqconfig_.log_level));
           } else if (strncasecmp(_cfgParams[i].name, CFG_N_panel_type, strlen(CFG_N_panel_type)) == 0) {
             fprintf(fp, "%s=%s\n", _cfgParams[i].name, getPanelString());
+          } else if (strncasecmp(_cfgParams[i].name, CFG_N_force_panel_rev, strlen(CFG_N_force_panel_rev)) == 0){
+            if (_aqconfig_.force_panel_rev == true) {
+              LOG(AQUA_LOG,LOG_NOTICE, "%s=%s\n", _cfgParams[i].name, aqdata->panel_rev);
+            }
           } else {
             fprintf(fp, "%s=NEED TO ADD CODE TO HANDLE THIS\n",_cfgParams[i].name);
           }
