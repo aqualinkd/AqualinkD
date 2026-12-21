@@ -19,6 +19,8 @@ on:
 jobs:
   create_release:
     runs-on: ubuntu-latest
+    # Make sure we don't run if "Publish Release" failes
+    if: ${{ github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success' }}
     
     steps:
     - name: Checkout specific release tag
