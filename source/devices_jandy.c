@@ -70,7 +70,7 @@ void printJandyDebugPacket (const char *msg, const unsigned char *packet, int pa
     //beautifyPacket(frame, 1024, packet, packet_length, true);
 
     sprintFrame(frame, 1024, packet, packet_length);
-    LOG(DJAN_LOG, LOG_DEBUG, "%-4s %-6s: 0x%02hhx of type %16.16s | HEX: %s", 
+    LOG(DJAN_LOG, LOG_DEBUG, "%-4.4s %-6.6s: 0x%02hhx of type %16.16s | HEX: %s", 
                             (packet[PKT_DEST]==0x00?"From":"To"),
                             msg,
                             packet[PKT_DEST],
@@ -90,7 +90,7 @@ bool processJandyPacket(unsigned char *packet_buffer, int packet_length, struct 
   {
     if (interestedInNextAck == DRS_RPC)
     {
-      printJandyDebugPacket("PwrCntr", packet_buffer, packet_length);
+      printJandyDebugPacket("RemPC", packet_buffer, packet_length);
       rtn = processPacketFromRemotePowerCenter(packet_buffer, packet_length, aqdata, previous_packet_to);
     }
     else if (interestedInNextAck == DRS_SWG)
@@ -153,7 +153,7 @@ bool processJandyPacket(unsigned char *packet_buffer, int packet_length, struct 
   else if (is_remote_powercenter_id(packet_buffer[PKT_DEST]))
   {
     interestedInNextAck = DRS_RPC;
-    printJandyDebugPacket("PwrCntr", packet_buffer, packet_length);
+    printJandyDebugPacket("RemPC", packet_buffer, packet_length);
     rtn = processPacketToRemotePowerCenter(packet_buffer, packet_length, aqdata);
     previous_packet_to = packet_buffer[PKT_DEST];
   }
@@ -881,7 +881,29 @@ bool processPacketFromJandyJXiHeater(unsigned char *packet_buffer, int packet_le
 
 bool processPacketToJandyLXHeater(unsigned char *packet_buffer, int packet_length, struct aqualinkdata *aqdata)
 {
-  
+  /*
+  No heaters on
+  To 0x38 | HEX: 0x10|0x02|0x38|0x0c|0x11|0x50|0x66|0x41|0x5e|0x10|0x03|
+
+  Pool Heater on
+  To 0x38 | HEX: 0x10|0x02|0x38|0x0c|0x19|0x50|0x66|0x41|0x66|0x10|0x03|
+
+  Spa Heater Enabled
+  To 0x38 | HEX: 0x10|0x02|0x38|0x0c|0x00|0x50|0x66|0xff|0x0b|0x10|0x03|
+  To 0x38 | HEX: 0x10|0x02|0x38|0x0c|0x1a|0x50|0x66|0x53|0x79|0x10|0x03|
+  To 0x00 | HEX: 0x10|0x02|0x00|0x0d|0x00|0x53|0x00|0x72|0x10|0x03|
+
+  Spa Heater on
+  To 0x38 | HEX: 0x10|0x02|0x38|0x0c|0x1a|0x50|0x66|0x53|0x79|0x10|0x03|
+  To 0x00 | HEX: 0x10|0x02|0x00|0x0d|0x08|0x53|0x00|0x7a|0x10|0x03|
+
+  Offline
+  To 0x00 | HEX: 0x10|0x02|0x00|0x0d|0x14|0x53|0x00|0x86|0x10|0x03|
+  To 0x38 | HEX: 0x10|0x02|0x38|0x0c|0x1a|0x50|0x66|0x53|0x79|0x10|0x03|
+  To 0x00 | HEX: 0x10|0x02|0x00|0x0d|0x10|0x00|0x53|0x00|0x82|0x10|0x03|
+  To 0x38 | HEX: 0x10|0x02|0x38|0x0c|0x1a|0x50|0x66|0x53|0x79|0x10|0x03|
+  */
+
   char msg[1024];
   int length = 0;
 
@@ -1354,10 +1376,55 @@ Notes for Protocol Parsing:
   
   */
 
-bool processPacketToRemotePowerCenter(unsigned char *packet_buffer, int packet_length, struct aqualinkdata *aqdata)
-{
-  return true;
-}
+
+/*
+
+Nothing on / request B1 (Aux 8 on) / status with B1 on /
+1894369391 Remaux.exe   master -> dev 0x28 (len=6)      To 0x28 | HEX: 0x10|0x02|0x28|0x02|0x01|0x00|0x00|0x00|0x00|0x3d|0x10|0x03|
+1894369392 Remaux.exe   dev 0x28 -> master (tx=1 len=3) To 0x00 | HEX: 0x10|0x02|0x00|0x01|0x00|0x00|0x13|0x10|0x03|
+1894372704 Remaux.exe   master -> dev 0x28 (len=6)      To 0x28 | HEX: 0x10|0x02|0x28|0x02|0x01|0x00|0x00|0x00|0x00|0x3d|0x10|0x03|
+1894372704 Remaux.exe   dev 0x28 -> master (tx=1 len=3) To 0x00 | HEX: 0x10|0x02|0x00|0x01|0x00|0x00|0x13|0x10|0x03|
+1894373713 Remaux.exe   master -> dev 0x28 (len=3)      To 0x28 | HEX: 0x10|0x02|0x28|0x09|0x01|0x01|0x45|0x10|0x03|
+1894373714 Remaux.exe   dev 0x28 -> master (tx=1 len=3) To 0x00 | HEX: 0x10|0x02|0x00|0x01|0x01|0x00|0x14|0x10|0x03|
+1894376543 Remaux.exe   master -> dev 0x28 (len=6)      To 0x28 | HEX: 0x10|0x02|0x28|0x02|0x41|0x00|0x00|0x00|0x00|0x7d|0x10|0x03|
+1894376544 Remaux.exe   dev 0x28 -> master (tx=1 len=3) To 0x00 | HEX: 0x10|0x02|0x00|0x01|0x01|0x00|0x14|0x10|0x03|
+1894379906 Remaux.exe   master -> dev 0x28 (len=6)      To 0x28 | HEX: 0x10|0x02|0x28|0x02|0x41|0x00|0x00|0x00|0x00|0x7d|0x10|0x03|
+1894379906 Remaux.exe   dev 0x28 -> master (tx=1 len=3) To 0x00 | HEX: 0x10|0x02|0x00|0x01|0x01|0x00|0x14|0x10|0x03|
+
+
+Nothing on.
+1893754499 Remaux.exe   master -> dev 0x28 (len=6)      To 0x28 | HEX: 0x10|0x02|0x28|0x02|0x01|0x00|0x00|0x00|0x00|0x3d|0x10|0x03|
+
+Request to turn on B1 (Aux8 )
+1893754499 Remaux.exe   dev 0x28 -> master (tx=1 len=3) To 0x00 | HEX: 0x10|0x02|0x00|0x01|0x00|0x00|0x13|0x10|0x03|
+1893756147 Remaux.exe   master -> dev 0x28 (len=3)      To 0x28 | HEX: 0x10|0x02|0x28|0x09|0x01|0x01|0x45|0x10|0x03|
+1893756147 Remaux.exe   dev 0x28 -> master (tx=1 len=3) To 0x00 | HEX: 0x10|0x02|0x00|0x01|0x01|0x00|0x14|0x10|0x03|
+
+Status with B1 on.
+1893759978 Remaux.exe   master -> dev 0x28 (len=6)      To 0x28 | HEX: 0x10|0x02|0x28|0x02|0x41|0x00|0x00|0x00|0x00|0x7d|0x10|0x03|
+
+Request to turn B1 off
+1894003781 Remaux.exe   dev 0x28 -> master (tx=1 len=3) To 0x00 | HEX: 0x10|0x02|0x00|0x01|0x01|0x00|0x14|0x10|0x03|
+1894005432 Remaux.exe   master -> dev 0x28 (len=3)      To 0x28 | HEX: 0x10|0x02|0x28|0x09|0x01|0x00|0x44|0x10|0x03|
+1894005434 Remaux.exe   dev 0x28 -> master (tx=1 len=3) To 0x00 | HEX: 0x10|0x02|0x00|0x01|0x00|0x00|0x13|0x10|0x03|
+-----------
+Nothing on.
+1894068425 Remaux.exe   master -> dev 0x28 (len=6)      To 0x28 | HEX: 0x10|0x02|0x28|0x02|0x01|0x00|0x00|0x00|0x00|0x3d|0x10|0x03|
+
+Request to turn on B2 (Aux9 )
+1894068425 Remaux.exe   dev 0x28 -> master (tx=1 len=3) To 0x00 | HEX: 0x10|0x02|0x00|0x01|0x00|0x00|0x13|0x10|0x03|
+1894069440 Remaux.exe   master -> dev 0x28 (len=3)      To 0x28 | HEX: 0x10|0x02|0x28|0x09|0x02|0x01|0x46|0x10|0x03|
+1894069440 Remaux.exe   dev 0x28 -> master (tx=1 len=3) To 0x00 | HEX: 0x10|0x02|0x00|0x01|0x02|0x00|0x15|0x10|0x03|
+
+Status with B2 on.
+1894072158 Remaux.exe   master -> dev 0x28 (len=6)      To 0x28 | HEX: 0x10|0x02|0x28|0x02|0x01|0x01|0x00|0x00|0x00|0x3e|0x10|0x03|
+
+Request to turn B2 off
+1894134123 Remaux.exe   dev 0x28 -> master (tx=1 len=3) To 0x00 | HEX: 0x10|0x02|0x00|0x01|0x02|0x00|0x15|0x10|0x03|
+1894135126 Remaux.exe   master -> dev 0x28 (len=3)      To 0x28 | HEX: 0x10|0x02|0x28|0x09|0x02|0x00|0x45|0x10|0x03|
+1894135127 Remaux.exe   dev 0x28 -> master (tx=1 len=3) To 0x00 | HEX: 0x10|0x02|0x00|0x01|0x00|0x00|0x13|0x10|0x03|
+
+*/
 
 // LED numbers are 1-based. Two bits per LED, four LEDs per byte.
 static inline bool rpcLedIsOn(const unsigned char *leds, int led)
@@ -1365,28 +1432,27 @@ static inline bool rpcLedIsOn(const unsigned char *leds, int led)
   return ((leds[(led - 1) / 4] >> (((led - 1) % 4) * 2)) & 0x03) == 0x01;
 }
 
-
-bool processPacketFromRemotePowerCenter(unsigned char *packet_buffer, int packet_length,
-                                        struct aqualinkdata *aqdata,
-                                        const unsigned char previous_packet_to)
+bool processPacketToRemotePowerCenter(unsigned char *packet_buffer, int packet_length, struct aqualinkdata *aqdata)
 {
+  char relay_log[256] = {0};
+  size_t log_pos = 0;
 
-#ifdef UPDATE_FROM_REMOTE_POWER_CENTER
-  // Track which banks exist (IDs per the capture: B=0x28, C=0x29, D=0x2a)
-  switch (previous_packet_to) {
-    case 0x28: SET_MASK(aqdata->remote_panels, RMT_PWRCTR_1B); break;
-    case 0x29: SET_MASK(aqdata->remote_panels, RMT_PWRCTR_2C); break;
-    case 0x2a: SET_MASK(aqdata->remote_panels, RMT_PWRCTR_3D); break;
-  }
+  // Main panel sends status TO remote (kind-a odd), but set them enabled if see message.
 
   // 0x02 = status: 5 bytes of LED bits at [4..8]
   if (packet_buffer[3] != 0x02 || packet_length < 12)
     return true;
 
+  switch (packet_buffer[PKT_DEST]) {
+    case 0x28: SET_MASK(aqdata->remote_panels, RMT_PWRCTR_1B); break;
+    case 0x29: SET_MASK(aqdata->remote_panels, RMT_PWRCTR_2C); break;
+    case 0x2a: SET_MASK(aqdata->remote_panels, RMT_PWRCTR_3D); break;
+  }
+
   const unsigned char *leds = &packet_buffer[4];
   int pos; // how many remote banks are present before this one
 
-  switch (previous_packet_to) {
+  switch (packet_buffer[PKT_DEST]) {
     case 0x28:
       pos = 0;
     break;
@@ -1414,10 +1480,36 @@ bool processPacketFromRemotePowerCenter(unsigned char *packet_buffer, int packet
     int idx = first_index + (relay - first_relay);
     if (idx >= aqdata->total_buttons)   // 4-relay boards / RS12, RS16 etc.
       break;
-    aqdata->aqbuttons[idx].led->state = rpcLedIsOn(leds, relay + 3) ? ON : OFF;
+
+    int led_idx = relay + 3;
+    bool is_on = rpcLedIsOn(leds, led_idx);
+    aqdata->aqbuttons[idx].led->state = is_on ? ON : OFF;
+    
+    if (shouldPrintJAndyDebugPacket() && log_pos < sizeof(relay_log) - 1) {
+      int n = snprintf(relay_log + log_pos, sizeof(relay_log) - log_pos, "%s%d=%s",log_pos > 0 ? " " : "",led_idx,is_on ? "ON" : "OFF");
+      if (n < 0)
+        break;
+      log_pos += ((size_t)n < sizeof(relay_log) - log_pos) ? (size_t)n : (sizeof(relay_log) - log_pos - 1);
+    }
+    //aqdata->aqbuttons[idx].led->state = rpcLedIsOn(leds, relay + 3) ? ON : OFF;
   }
 
-#endif // UPDATE_FROM_REMOTE_POWER_CENTER
+  if (shouldPrintJAndyDebugPacket() && log_pos > 0) {
+    LOG(DJAN_LOG, LOG_DEBUG, "Remote Power Center %s circuits: %s\n",packet_buffer[PKT_DEST]==0x28?"(1st - B)":(packet_buffer[PKT_DEST]==0x29?"(2nd - C)":"(3rd - D)"), relay_log);
+  }
+
+  return true;
+}
+
+
+
+
+bool processPacketFromRemotePowerCenter(unsigned char *packet_buffer, int packet_length,
+                                        struct aqualinkdata *aqdata,
+                                        const unsigned char previous_packet_to)
+{
+
+
 
   return true;
 }

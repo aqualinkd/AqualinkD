@@ -505,10 +505,22 @@ bool start_simulator(struct aqualinkdata *aqdata, emulation_type type) {
   if (type == ALLBUTTON) {
     LOG(SIM_LOG,LOG_NOTICE, "Starting AllButton Simulator!\n");
   } else if (type == ONETOUCH) {
+    if (doesPanelSupport(aqdata, RSP_SUP_ONET) == RSP_NOT_SUPPORTED) {
+      LOG(SIM_LOG,LOG_ERR, "Request to start OneTouch simulator on non-OneTouch panel\n");
+      return false;
+    }
     LOG(SIM_LOG,LOG_NOTICE, "Starting OneTouch Simulator!\n");
   } else if (type == AQUAPDA ) {
+    if (!isPDA_PANEL && doesPanelSupport(aqdata, RSP_SUP_PALM) == RSP_NOT_SUPPORTED) {
+      LOG(SIM_LOG,LOG_ERR, "Request to start OneTouch simulator on non-OneTouch panel\n");
+      return false;
+    }
     LOG(SIM_LOG,LOG_NOTICE, "Starting PDA Simulator!\n");
   } else if (type == IAQTOUCH) {
+    if (doesPanelSupport(aqdata, RSP_SUP_AQLT) == RSP_NOT_SUPPORTED) {
+      LOG(SIM_LOG,LOG_ERR, "Request to start iAqualinkTouch simulator on non-iAqualinkTouch panel\n");
+      return false;
+    }
     LOG(SIM_LOG,LOG_NOTICE, "Starting iAqualinkTouch Simulator!\n");
   } else {
     LOG(SIM_LOG,LOG_ERR, "Request to start simulator of unknown type : %d", type);

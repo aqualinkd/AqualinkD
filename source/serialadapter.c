@@ -12,7 +12,7 @@
 #include "color_lights.h"
 #include "allbutton.h"
 
-#define RSSA_QLEN 40
+#define RSSA_QLEN 60
 
 // Filled from the network and timer threads and the serial thread itself, drained by the serial thread.
 unsigned char _rssa_queue[RSSA_QLEN][4];
@@ -29,7 +29,7 @@ unsigned char getUnits[] = {0x00,0x01,RS_SA_UNITS,0x05};
 unsigned char getPoolSP[] = {0x00,0x01,RS_SA_POOLSP,0x05};
 unsigned char getPoolSP2[] = {0x00,0x01,RS_SA_POOLSP2,0x05};
 unsigned char getSpaSP[] = {0x00,0x01,RS_SA_SPASP,0x05};
-//unsigned char getModel[] = {0x00,0x01,RS_SA_MODEL,0x05};
+unsigned char getModel[] = {0x00,0x01,RS_SA_MODEL,0x05};
 
 /*
 unsigned char getAux12[] = {0x00,0x01,0x00,RS_SA_AUX12};
@@ -381,7 +381,8 @@ bool process_rssadapter_packet(unsigned char *packet, int length, struct aqualin
 
     if (cnt == 0) {
       // The below inturn calls get_aqualink_rssadapter_setpoints()
-      // But do it here as it's the first init, cnt=0 will only happen once  
+      // But do it here as it's the first init, cnt=0 will only happen once
+      //push_rssa_cmd(getModel);
       queueGetProgramData(RSSADAPTER, aqdata);
     }
     else
@@ -423,7 +424,15 @@ bool process_rssadapter_packet(unsigned char *packet, int length, struct aqualin
       LOG(RSSA_LOG,LOG_ERR,"Last command failed\n");
     }
     if (packet[4] == RS_SA_MODEL) {
-      LOG(RSSA_LOG,LOG_INFO,"Panel Model 0x%02hhx|0x%02hhx|0x%02hhx\n",packet[5],packet[6],packet[7]);
+      //LOG(RSSA_LOG,LOG_INFO,"Panel Model 0x%02hhx|0x%02hhx|0x%02hhx\n",packet[5],packet[6],packet[7]);
+      uint16_t model_num = ((uint16_t)packet[5] << 8) | packet[6];     
+      const char *model_name = jandy_model_name(model_num);
+      if (model_name) {
+        LOG(RSSA_LOG,LOG_NOTICE,"Panel Model Number: %d, %s\n", model_num, model_name);
+      } else {
+        LOG(RSSA_LOG,LOG_NOTICE,"Panel Model Number: %d\n",model_num);
+      }
+
     } else if (packet[4] == RS_SA_UNITS) {
       if (packet[6] == 0x01) {
         LOG(RSSA_LOG,LOG_INFO,"Units are Deg C\n");

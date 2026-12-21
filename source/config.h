@@ -66,6 +66,9 @@ struct aqconfig
   char *config_file;
   char *listen_address;
   char *serial_port;
+#ifdef INJECT_PASSIVE_SERIAL_PORT
+  char *passive_serial_port;
+#endif
   bool force_panel_rev;
   unsigned int log_level;
   unsigned int mg_log_level;
@@ -75,7 +78,7 @@ struct aqconfig
   unsigned char device_id;
   unsigned char rssa_device_id;
   uint32_t paneltype_mask;
-  int remote_panel_size;
+  //int remote_panel_size;
   unsigned char extended_device_id;
   unsigned char extended_device_id2;
   bool extended_device_id_programming;
@@ -265,6 +268,7 @@ int _numCfgParams;
 #define CFG_V_BOOL                              "[\"Yes\", \"No\"]"
 
 #define CFG_N_serial_port                       "serial_port"
+#define CFG_N_passive_serial_port               "passive_serial_port"
 #define CFG_N_log_level                         "log_level"
 #define CFG_N_MG_log_level                      "mg_log_level"
 #define CFG_N_log_msec_ts                       "log_msec_ts"
@@ -287,7 +291,6 @@ int _numCfgParams;
 #define CFG_C_RSSD_LOG_filter                   15
 
 #define CFG_N_panel_type                        "panel_type"
-#define CFG_N_remote_panel_size                 "remote_panel_size"
 #define CFG_N_extended_device_id                "extended_device_id"
 #define CFG_V_extended_device_id                "[\"0x00\", \"0x30\", \"0x31\", \"0x32\", \"0x33\", \"0x40\", \"0x41\", \"0x42\", \"0x43\"]"
 

@@ -49,6 +49,55 @@ void removePanelRSserialAdapterInterface();
 void removePanelOneTouchInterface();
 void removePanelIAQTouchInterface();
 
+/*
+static const jandy_model_t _jandy_models[] = {
+    { 6520, "RS-8 Combo",  0 },
+    { 6521, "RS-6 Combo",  0 },
+    { 6522, "RS-4 Combo",  0 },
+    { 6523, "RS-8 Only",   0 },
+    { 6524, "RS-6 Only",   0 },
+    { 6525, "RS-4 Only",   0 },
+    { 6526, "RS-6/2 Dual", 1 },
+    { 6536, "PD8 Combo",   0 },
+    { 6537, "PD8 Only",    0 },
+    { 7201, "RS-12 Combo", 0 },
+    { 7202, "RS-16 Combo", 0 },
+    { 7214, "RS-12 Only",  0 },
+    { 7215, "RS-16 Only",  0 },
+    { 7216, "RS-2/10 Dual",1 },
+    { 7217, "RS-2/14 Dual",1 },
+};
+*/
+const char *jandy_model_name(uint16_t model_num) {
+    switch (model_num) {
+        case 6520: return "RS-8 Combo";
+        case 6521: return "RS-6 Combo";
+        case 6522: return "RS-4 Combo";
+        case 6523: return "RS-8 Only";
+        case 6524: return "RS-6 Only";
+        case 6525: return "RS-4 Only";
+        case 6526: return "RS-6/2 Dual";
+        case 6536: return "PD8 Combo";
+        case 6537: return "PD8 Only";
+        case 7201: return "RS-12 Combo";
+        case 7202: return "RS-16 Combo";
+        case 7214: return "RS-12 Only";
+        case 7215: return "RS-16 Only";
+        case 7216: return "RS-2/10 Dual";
+        case 7217: return "RS-2/14 Dual";
+        // The below are made up for the sake of completeness, as they are not officially documented.
+        // They are the 16 or 14 equiv + 24 or 32 (#circuits) + 1000
+        case 8226:return "RS-24 Combo";
+        case 8239:return "RS-24 Only";
+        case 8241:return "RS-2/24 Dual";
+        case 8234:return "RS-32 Combo";
+        case 8247:return "RS-32 Only";
+        case 8249:return "RS-2/32 Dual";
+
+        default:   return NULL;   /* or "Unknown" */
+    }
+}
+
 char *name2label(char *str)
 {
   int len = strlen(str);
@@ -139,6 +188,18 @@ const char* find_rev_chars(const char *str, int length, int *out_len) {
 
     return NULL;  // Pattern not found
 }
+
+/*
+const jandy_model_t *jandy_find_model(uint16_t model_num) {
+    size_t count = sizeof(_jandy_models) / sizeof(_jandy_models[0]);
+    for (size_t i = 0; i < count; i++) {
+        if (_jandy_models[i].model_id == model_num) {
+            return &_jandy_models[i];
+        }
+    }
+    return NULL;
+}
+*/
 
 void checkPanelConfig(struct aqualinkdata *aqdata) {
 
@@ -236,7 +297,6 @@ uint8_t setPanelInformationFromPanelMsg(struct aqualinkdata *aqdata, const char 
     //const char *rev_pos = NULL;
     char *rev_pos = NULL;
     uint8_t rtn = 0;
-//printf("Calculate panel from %s\n",input);
     //const char *rev_pos = strstr(input, "REV");  // Find the position of "REV"
     const char *sp;
     int length = 0;
@@ -308,7 +368,7 @@ uint8_t setPanelInformationFromPanelMsg(struct aqualinkdata *aqdata, const char 
     }
 
     if (isMASK_SET(type, PANEL_STRING)) {
-      if (aqdata->panel_string[0] == '\0') {
+      if (aqdata->panel_string[0] == '\0' || isMASK_SET(type, PANEL_STRING_FORCE)) {
       // Find first RS or PD letters
         sp = NULL;
         length = strlen(input);
@@ -344,7 +404,7 @@ uint8_t setPanelInformationFromPanelMsg(struct aqualinkdata *aqdata, const char 
             if ( (panelMask & PANEL_COMPARISON_MASK) != (_aqconfig_.paneltype_mask & PANEL_COMPARISON_MASK) ) {
               //printf("******** Config mismatch = %s vs %s\n",aqdata->panel_string, getPanelString());
               // Supress error on RS 24 & 32
-              if ( !isMASK_SET(_aqconfig_.paneltype_mask, RSP_24) && !isMASK_SET(_aqconfig_.paneltype_mask, RSP_32)) {
+              if (PANEL_SIZE() <= 14) { // RS24 & 32 or 2/14 is the largest panel listed in formware. So if configured for larger, ignore.
                 LOG(PANL_LOG, LOG_ERR, "Panel type mismatch, Panel returned = '%s', AqualinkD Config = '%s'\n",aqdata->panel_string, getPanelString());
               }
               //PRINT_SET_BITS(panelMask);
@@ -470,6 +530,7 @@ uint32_t setPanelSupport(struct aqualinkdata *aqdata)
   if (rev >= 'M')
   {
     aqdata->panel_support_options |= RSP_SUP_SWG_PS;
+    aqdata->panel_support_options |= RSP_SUP_PALM;
   }
 
   if (rev >= 'N')
@@ -518,6 +579,7 @@ static const struct { uint32_t mask; const char *name; } s_rsp_sup_names[] = {
   { RSP_SUP_ONET,       "One Touch" },
   { RSP_SUP_AQLT,       "Aqualink Touch" },
   { RSP_SUP_ONET_EARLY, "One Touch (Early)" },
+  { RSP_SUP_PALM,       "Aquapalm" },
   { RSP_SUP_IAQL,       "iAqualink 1.0/2.0" },
   { RSP_SUP_IAQL3,      "iAqualink 3.0" },
   { RSP_SUP_RSSA,       "RS Serial Adapter" },

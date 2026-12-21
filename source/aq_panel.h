@@ -14,9 +14,17 @@
 
 typedef enum  {
   RSP_UNKNOWN = -1,
-  RSP_SUPPORTED,
-  RSP_NOT_SUPPORTED
+  RSP_NOT_SUPPORTED, // Use 0 as false.
+  RSP_SUPPORTED
 } panel_support_t;
+
+/*
+typedef struct {
+    uint16_t model_id;
+    const char *name;
+    uint8_t is_dual;
+} jandy_model_t;
+*/
 
 //#define VBUTTON_ONETOUCH_RSSD 0xFF
 //#define VBUTTON_RSSD 0xFE
@@ -70,12 +78,19 @@ const uint32_t PANEL_COMPARISON_MASK = (1U << 14) - 1;  // We only care about bi
 #define RSP_SUP_CLIT_RSSA  (1U << 15) // Color Lights can be set over serial adapter.
 #define RSP_SUP_ONET_EARLY (1U << 16) // OneTouch REV O uses different tpage for VSP
 #define RSP_SUP_SWG_PS     (1U << 17) // Can set SWG setpoints for both pool and spa.
+#define RSP_SUP_PALM       (1U << 18) // RS Panel that can support PDA (Aquapalm was first itteration on RS panel)
 // Don't forget to add to aq_panel.c -- `static const struct { uint32_t mask; const char *name; } s_rsp_sup_names[] = {` -- ~line 500
 // uint32_tso 31 is MAX.
 
 #define PANEL_CPU    (1 << 0)
 #define PANEL_REV    (1 << 1)
 #define PANEL_STRING (1 << 2)
+#define PANEL_STRING_FORCE (1 << 3)
+
+
+//const jandy_model_t *jandy_find_model(uint16_t model_num);
+const char *jandy_model_name(uint16_t model_num);
+
 uint8_t setPanelInformationFromPanelMsg(struct aqualinkdata *aqdata, const char *input, uint8_t type, emulation_type source);
 //bool setPanelStringFromPanelMsg(struct aqualinkdata *aqdata, const char *src, int src_len, logmask_t from);
 //bool setBoardCPURevisionFromPanelMsg (struct aqualinkdata *aqdata, const char *src, int src_len, logmask_t from);

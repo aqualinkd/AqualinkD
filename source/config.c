@@ -212,11 +212,24 @@ void init_parameters (struct aqconfig * parms)
   _cfgParams[_numCfgParams].value_ptr = &_aqconfig_.serial_port;
   _cfgParams[_numCfgParams].value_type = CFG_STRING;
   _cfgParams[_numCfgParams].name = CFG_N_serial_port;
-  //_cfgParams[_numCfgParams].advanced = true;
   _cfgParams[_numCfgParams].config_mask |= CFG_GRP_ADVANCED;
   //_cfgParams[_numCfgParams].config_mask |= CFG_READONLY; // Take out once below is working
   _cfgParams[_numCfgParams].config_mask |= CFG_FORCE_RESTART;
   _cfgParams[_numCfgParams].default_value = (void *)_dcfg_serial_port;
+
+#ifdef INJECT_PASSIVE_SERIAL_PORT
+
+  _numCfgParams++;
+  _cfgParams[_numCfgParams].value_ptr = &_aqconfig_.passive_serial_port;
+  _cfgParams[_numCfgParams].value_type = CFG_STRING;
+  _cfgParams[_numCfgParams].name = CFG_N_passive_serial_port;
+  _cfgParams[_numCfgParams].config_mask |= CFG_GRP_ADVANCED;
+  _cfgParams[_numCfgParams].config_mask |= CFG_READONLY; // Take out once below is working
+  _cfgParams[_numCfgParams].config_mask |= CFG_HIDE; 
+  _cfgParams[_numCfgParams].config_mask |= CFG_FORCE_RESTART;
+  _cfgParams[_numCfgParams].default_value = (void *)_dcfg_null;
+
+#endif
 
   _numCfgParams++;
   _cfgParams[_numCfgParams].value_ptr = &_aqconfig_.log_level;
@@ -276,13 +289,6 @@ void init_parameters (struct aqconfig * parms)
   _cfgParams[_numCfgParams].value_type = CFG_SPECIAL;
   _cfgParams[_numCfgParams].name = CFG_N_panel_type;
   _cfgParams[_numCfgParams].default_value = NULL;
-  _cfgParams[_numCfgParams].config_mask |= CFG_FORCE_RESTART;
-
-  _numCfgParams++;
-  _cfgParams[_numCfgParams].value_ptr = &_aqconfig_.remote_panel_size;
-  _cfgParams[_numCfgParams].value_type = CFG_INT;
-  _cfgParams[_numCfgParams].name = CFG_N_remote_panel_size;
-  _cfgParams[_numCfgParams].default_value = (void *) &_dcfg_zero;
   _cfgParams[_numCfgParams].config_mask |= CFG_FORCE_RESTART;
 
   _numCfgParams++;

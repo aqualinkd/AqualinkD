@@ -1306,6 +1306,8 @@
           handleSimPacket(data);
         } else if (data.type === 'status') {
           handleStatus(data);
+        } else if (data.type === 'simerror') {
+          handleSimError(data);
         }
       };
 
@@ -1332,6 +1334,12 @@
       }
     }
 
+    function handleSimError(data) {
+      const msg = data.message || 'Unknown error';
+      setBanner('Simulator error: ' + msg, true, true);
+      showWaitingScreen('Simulator error: ' + msg, '');
+    }
+    
     function handleStatus(data) {
       const el = document.getElementById('versionInfo');
       const panel = ((data.panel_type || '') + ' ' + (data.version || '')).trim();

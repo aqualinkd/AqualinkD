@@ -98,8 +98,8 @@ DeviceID - Byte 7 = Should match request.
 #define RS_SA_CLEANR    0x10    
 #define RS_SA_POOLHT    0x11  
 #define RS_SA_POOLHT2   0x12  
-#define RS_SA_SOLHT     0x14  
 #define RS_SA_SPAHT     0x13 
+#define RS_SA_SOLHT     0x14  
 #define RS_SA_AUX1      0x15    
 #define RS_SA_AUX2      0x16   
 #define RS_SA_AUX3      0x17    
