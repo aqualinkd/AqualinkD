@@ -1,5 +1,5 @@
 #
-# Don't forget up update comple-assets.yml if you rename this
+# Don't forget up update release_workflow.yml if you rename this
 #
 name: "   Publish Release" # spaces Pushes it to the top, but spaces hide in the UI
 

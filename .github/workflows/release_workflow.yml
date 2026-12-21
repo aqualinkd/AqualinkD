@@ -11,6 +11,11 @@ on:
         type: string
         required: true
 
+  workflow_run:
+    workflows: ["Publish Release"]
+    types:
+      - completed
+
 jobs:
   create_release:
     runs-on: ubuntu-latest
