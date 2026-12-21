@@ -15,6 +15,6 @@ int logPackets = PACKET_MAX;
 
 //int rs485mon (int rs_fd, char *port_name, int logLevel);
 int rs485mon (int rs_fd, char *port_name, int logLevel, int slogger_packets, char *slogger_ids);
-void getPanelInfo(int rs_fd, unsigned char *packet_buffer, int packet_length);
+//void getPanelInfo(int rs_fd, unsigned char *packet_buffer, int packet_length);
 
 #endif // SERIAL_LOGGER_H_

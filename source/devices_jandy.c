@@ -989,7 +989,19 @@ bool processPacketFromJandyChemFeeder(unsigned char *packet_buffer, int packet_l
     // if we are not going to print the packet as debug, print it here
     logPacket(DJAN_LOG, LOG_INFO, packet_buffer, packet_length, true);
   }
-  
+  /*
+  Debug: JandyDvce: From ChemL : 0x00 of type Unknown '0x21' | HEX: 0x10|0x02|0x00|0x21|0x02|0x4b|0x00|0x46|0x00|0x00|0xc6|0x10|0x03|
+  Info: JandyDvce: Last panel info : pH=7.000000, ORP=750
+  */
+  if (packet_buffer[3] == 0x21) {
+    float ph = packet_buffer[7] / 10.0f;
+    int orp = packet_buffer[5] * 10;
+    bool phFeedActive = packet_buffer[8] == 0x01?true:false;
+    bool orpFeedActive = packet_buffer[9] == 0x01?true:false;
+    if (shouldPrintJAndyDebugPacket()) {
+      LOG(DJAN_LOG, LOG_INFO, "Initial decode to : pH=%f, ORP=%d, ph feeder runing=%d, orp feeder running=%d",ph, orp, phFeedActive, orpFeedActive);
+    }
+  }
   /*
   I think the below may be accurate
   ph_setpoint  = float(raw_data[8]) / 10

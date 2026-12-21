@@ -399,13 +399,18 @@ char* canUseExtended(unsigned char ID) {
   return "";
 }
 
-void getPanelInfo(int rs_fd, unsigned char *packet_buffer, int packet_length)
+void getPanelInfo(int rs_fd, unsigned char *packet_buffer, int packet_length, bool reset)
 {
   static unsigned char getPanelRev[] = {0x00,0x14,0x01};
   static unsigned char getPanelType[] = {0x00,0x14,0x02};
   static int msgcnt=0;
   static int found=0;
 
+  if (reset) {
+    msgcnt=0;
+    found=0;
+    return;
+  }
   if (found >= 2)
     return;
 
@@ -439,11 +444,15 @@ void getPanelInfo(int rs_fd, unsigned char *packet_buffer, int packet_length)
 
 }
 
-void getPanelInfoAllB(int rs_fd, unsigned char *packet_buffer, int packet_length)
+void getPanelInfoAllB(int rs_fd, unsigned char *packet_buffer, int packet_length, bool reset)
 {
   static unsigned char allbID = 0x00;
   static bool found=false;
 
+  if (reset) {
+    found=false;
+    return;
+  }
   if (found)
     return;
 
@@ -484,7 +493,7 @@ const char *decodeAuxStatus(unsigned char pkt)
   return "Unknown";
 }
 
-void getPanelInfoRSserial(int rs_fd, unsigned char *packet_buffer, int packet_length)
+void getPanelInfoRSserial(int rs_fd, unsigned char *packet_buffer, int packet_length, bool reset)
 {
   
   static unsigned char AuxN = 0x1d; // 0x0c is first circuit.  0x20 is Aux 12, 0x1d is aux 9 (so next circuit on anything larger than RS8)
@@ -495,6 +504,14 @@ void getPanelInfoRSserial(int rs_fd, unsigned char *packet_buffer, int packet_le
 
   static bool found=false;
   static bool gotCircuits=false;
+
+  if (reset) {
+    AuxN = 0x1d;
+    maxAux=0x00;
+    found=false;
+    gotCircuits=false;
+    return;
+  }
 
   if (found && gotCircuits)
     return;
@@ -531,6 +548,7 @@ finished:
     gotCircuits=true;
     // Reset remote circuits here
     _remotePanelCircuits = (unsigned int)maxAux - (unsigned int)0x13;
+    //_remotePanelCircuits = (unsigned int)maxAux; // This is total circuits
     
     return;
   }
@@ -848,6 +866,10 @@ int _rs485mon(int rs_fd, char *port_name, int logPackets, int logLevel, bool pan
     probeCycle = true;
   }
 
+  getPanelInfo(0, NULL, 0, true);
+  getPanelInfoRSserial(0, NULL, 0, true);
+  getPanelInfoAllB(0, NULL, 0, true);
+
   clock_gettime(CLOCK_REALTIME, &start_time);
   if (timePackets) {
     clock_gettime(CLOCK_REALTIME, &packet_start_time);
@@ -910,7 +932,7 @@ int _rs485mon(int rs_fd, char *port_name, int logPackets, int logLevel, bool pan
             ))
           {
             firstProbe = packet_buffer[PKT_DEST];
-            LOG(SLOG_LOG, LOG_NOTICE, "First Probe = 0x%02hhx\n",firstProbe);
+            LOG(SLOG_LOG, LOG_NOTICE, "Anchoring on Probe = 0x%02hhx\n",firstProbe);
             //printf("\nFirst Probe = 0x%02hhx\n",firstProbe);
           } else if ( firstProbe != 0x00 && packet_buffer[PKT_DEST] == firstProbe && packet_buffer[PKT_CMD] == CMD_PROBE ) {
             //printf("\nGot probe again after %d packets\n",received_packets);
@@ -973,11 +995,11 @@ int _rs485mon(int rs_fd, char *port_name, int logPackets, int logLevel, bool pan
          }
 
          if (panleProbe && packet_buffer[PKT_DEST] == 0x58 ) {
-           getPanelInfo(rs_fd, packet_buffer, packet_length);
+           getPanelInfo(rs_fd, packet_buffer, packet_length, false);
          } else if (panleProbe && packet_buffer[PKT_DEST] == 0x48 ) {
-           getPanelInfoRSserial(rs_fd, packet_buffer, packet_length);
+           getPanelInfoRSserial(rs_fd, packet_buffer, packet_length, false);
          } else if (panleProbe && _panelRevInt == 0 && (packet_buffer[PKT_DEST] >= 0x08 && packet_buffer[PKT_DEST] <= 0x0B) ){
-           getPanelInfoAllB(rs_fd, packet_buffer, packet_length);
+           getPanelInfoAllB(rs_fd, packet_buffer, packet_length, false);
          }
   
         lastID = packet_buffer[PKT_DEST];
