@@ -201,7 +201,8 @@ Change UI to default to display=true for devices not listed in config.
 ## Release 3.1.1 (Dev)
 * Added AqualinkTouch simulator
 * Added support better for remote power center, RS16+ (please use number circuits in aqualinkd.conf ie RS24, RS32, RS2/22, RS2/30)
-* RS485_mon will now probe remote power centers for aux circuits.
+  * Please delete any virtual buttons for `Aux C1` and above if you use anything larger than RS16 panel size.
+* RS485_mon & auto configure ill now probe remote power centers for aux circuits, and recommend correct panel settings
 * Changes for VSP and Virtual VSP for panel rev Yg
 * Added Pump Efficiency, can monitor when filter / skimmers need cleaning on VSP pumps.[Click for more details](https://github.com/aqualinkd/VSP_Efficiency.md)
 * Added support for Jandy Infinite Watercolor (RS485)
