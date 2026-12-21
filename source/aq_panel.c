@@ -1532,13 +1532,14 @@ void initPanelButtons(struct aqualinkdata *aqdata, bool rs, int size, bool combo
   aqdata->total_buttons = index;
   aqdata->virtual_button_start = 0;
 
-#warning "TODO: Rename to support RS24 and RS32 panels, and fix all places that use these variables."
+#if !(defined(NO_RS16_ALLB_UPDATE) && defined(NO_RS16_ONET_UPDATE))
   aqdata->rs16_vbutton_start = 13 - (combo?0:1);
   aqdata->rs16_vbutton_end = 16 - (combo?0:1);
   if (size >= 22) {aqdata->rs16_vbutton_end += 8;}
   if (size >= 30) {aqdata->rs16_vbutton_end += 8;}
+#endif
 
-  #ifdef AQ_PDA
+#ifdef AQ_PDA
     // Should probably wrap this in if PDA.
    if (isPDA_PANEL) {
     aqdata->pool_heater_index = index-3;
@@ -1550,7 +1551,7 @@ void initPanelButtons(struct aqualinkdata *aqdata, bool rs, int size, bool combo
         aqdata->aqbuttons[i].led->state = OFF;
     }
   }
-  #endif
+#endif
 }
 
 const char* getRequestName(request_source source)

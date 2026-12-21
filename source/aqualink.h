@@ -13,15 +13,13 @@
 // Turn off the historical RS16 panel update  
 #define NO_RS16_ALLB_UPDATE
 #define NO_RS16_ONET_UPDATE
+#define NO_RS16_IAQT_UPDATE
 
-//#define IAQUALINK2_DEVICE_UPDATE
 
 // INJECT_PASSIVE_SERIAL_PORT This should never be set on a build release, so trap it.
 #ifndef AQ_RELEASE
 #define INJECT_PASSIVE_SERIAL_PORT // Add a 2nd serial port that can be used to inject packets into the system without interfering with the main serial port.  This is useful for testing and debugging.
 #endif
-
-
 
 #define DPRINTF(format, ...) printf("%s:%d: " format, __FILE__, __LINE__, ##__VA_ARGS__)
 //#define DPRINTF(format, ...)
@@ -582,9 +580,10 @@ struct aqualinkdata
   #endif
 
 
-  // NSF CHANGE NAME TO SUPPORT RS24/32
+#if !(defined(NO_RS16_ALLB_UPDATE) && defined(NO_RS16_ONET_UPDATE) && defined(NO_RS16_IAQT_UPDATE))
   int rs16_vbutton_start;
   int rs16_vbutton_end;
+#endif
 
   #ifdef AQ_PDA
   int pool_heater_index;

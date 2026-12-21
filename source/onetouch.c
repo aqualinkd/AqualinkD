@@ -758,6 +758,7 @@ void pump_update(struct aqualinkdata *aqdata, int updated) {
 
 
 void rs16led_update(struct aqualinkdata *aqdata, int updated) {
+#ifndef NO_RS16_ONET_UPDATE
   //LOG(ONET_LOG,LOG_INFO, "******* VLED check %d ******\n",updated);
   const int bitmask[4] = {1,2,4,8};
   static unsigned char updates = '\0';
@@ -778,6 +779,7 @@ void rs16led_update(struct aqualinkdata *aqdata, int updated) {
     updates |= bitmask[updated - aqdata->rs16_vbutton_start];
     //LOG(ONET_LOG,LOG_INFO, "******* Updated VLED status %d ******\n",updated);
   }
+#endif
 }
 
 bool new_menu(struct aqualinkdata *aqdata)

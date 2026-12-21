@@ -459,9 +459,11 @@ void processPageButton(unsigned char *message, int length, struct aqualinkdata *
   if (isPDA_PANEL) {
     updateAQButtonFromPageButton(aqdata,button,0,aqdata->total_buttons);
   } else {
+#ifndef NO_RS16_IAQT_UPDATE
     if ( PANEL_SIZE() >= 16) {
       updateAQButtonFromPageButton(aqdata,button,aqdata->rs16_vbutton_start,aqdata->rs16_vbutton_end + 1);
     }
+#endif
     if ( isVirtualButtonEnabled() ) {
       updateAQButtonFromPageButton(aqdata,button,aqdata->virtual_button_start,aqdata->total_buttons);
     }
