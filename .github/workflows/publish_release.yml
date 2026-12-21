@@ -23,7 +23,7 @@ jobs:
         id: get_version
         run: |
           # Extract the line containing the version macro
-          VERSION_LINE=$(grep '#define AQUACHEMD_VERSION' source/version.h)
+          VERSION_LINE=$(grep '#define AQUALINKD_VERSION' source/version.h)
           
           # Strip away the C syntax to isolate just the raw version string
           VERSION=$(echo "$VERSION_LINE" | sed -E 's/.*"([^"]+)".*/\1/')
