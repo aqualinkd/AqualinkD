@@ -60,6 +60,7 @@ const func_ptr _prog_functions[AQP_RSSADAPTER_MAX] = {
      [AQ_GET_POOL_SPA_HEATER_TEMPS]    = get_allbutton_pool_spa_heater_temps,
      [AQ_GET_FREEZE_PROTECT_TEMP]      = get_allbutton_freeze_protect_temp,
      [AQ_SET_TIME]                     = set_allbutton_time,
+     [AQ_SET_DATE_TIME_SYNC]           = set_allbutton_time,
      [AQ_SET_POOL_HEATER_TEMP]         = set_allbutton_pool_heater_temps, 
      [AQ_SET_SPA_HEATER_TEMP]          = set_allbutton_spa_heater_temps, 
      [AQ_SET_FRZ_PROTECTION_TEMP]      = set_allbutton_freeze_heater_temps, 

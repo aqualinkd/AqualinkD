@@ -126,13 +126,13 @@ unsigned char pop_allb_cmd(struct aqualinkdata *aqdata)
 }
 
 
-
-bool setAqualinkNumericField_new(struct aqualinkdata *aqdata, char *value_label, int value, int increment);
+bool setAqualinkNumericFieldEx(struct aqualinkdata *aqdata, char *value_label, int value, int increment, bool no_enter);
 bool setAqualinkNumericField(struct aqualinkdata *aqdata, char *value_label, int value)
 {
-  return setAqualinkNumericField_new(aqdata, value_label, value, 1);
+  return setAqualinkNumericFieldEx(aqdata, value_label, value, 1, false);
 }
-bool setAqualinkNumericField_new(struct aqualinkdata *aqdata, char *value_label, int value, int increment)
+
+bool setAqualinkNumericFieldEx(struct aqualinkdata *aqdata, char *value_label, int value, int increment, bool no_enter)
 {
   LOG(ALLB_LOG, LOG_DEBUG,"Setting menu item '%s' to %d\n",value_label, value);
   //char leading[10];  // description of the field (POOL, SPA, FRZ)
@@ -177,12 +177,13 @@ bool setAqualinkNumericField_new(struct aqualinkdata *aqdata, char *value_label,
     else {
       // Just send ENTER. We are at the right value.
       //sprintf(searchBuf, "%s %d", value_label, current_val);
-      send_cmd(KEY_ENTER);
+      if (!no_enter) {send_cmd(KEY_ENTER);}
     }
 
     if (i++ >= 100) {
       LOG(ALLB_LOG, LOG_WARNING, "AQ_Programmer Could not set numeric input '%s', to '%d'\n",value_label,value);
-      send_cmd(KEY_ENTER);
+      //send_cmd(KEY_ENTER);
+      if (!no_enter) {send_cmd(KEY_ENTER);}
       break;
     }
   } while(value != current_val); 
@@ -453,9 +454,9 @@ void *set_allbutton_SWG( void *ptr )
   // If spa is on, set SWG for spa, if not set SWG for pool
   if (doesPanelSupport(aqdata, RSP_SUP_SWG_PS) == RSP_NOT_SUPPORTED){
     // confirmed panel L is incrment of 5, not 1 as documentation mentions 
-    setAqualinkNumericField_new(aqdata, (swg_type==SWG_AQUAPURE?"AQUAPURE":"AQUARITE"), val, 5); // Could be Aquarite or Aquapure. Also increment or 1 not 5
+    setAqualinkNumericFieldEx(aqdata, (swg_type==SWG_AQUAPURE?"AQUAPURE":"AQUARITE"), val, 5, false); // Could be Aquarite or Aquapure. Also increment or 1 not 5
   } else if ( isSINGLE_DEV_PANEL ) {
-    setAqualinkNumericField_new(aqdata, (swg_type==SWG_AQUAPURE?"AQUAPURE":"AQUARITE"), val, 5); // Could be Aquarite or Aquapure. Also increment 5
+    setAqualinkNumericFieldEx(aqdata, (swg_type==SWG_AQUAPURE?"AQUAPURE":"AQUARITE"), val, 5, false); // Could be Aquarite or Aquapure. Also increment 5
   } else {
     if (aqdata->aqbuttons[SPA_INDEX].led->state != OFF) {
       if (select_sub_menu_item(aqdata, "SET SPA SP") != true) {
@@ -465,7 +466,7 @@ void *set_allbutton_SWG( void *ptr )
         cleanAndTerminateThread(threadCtrl);
         return ptr;
       }
-      setAqualinkNumericField_new(aqdata, "SPA SP", val, 5);
+      setAqualinkNumericFieldEx(aqdata, "SPA SP", val, 5, false);
     } else {
       if (select_sub_menu_item(aqdata, "SET POOL SP") != true)
       {
@@ -475,7 +476,7 @@ void *set_allbutton_SWG( void *ptr )
         cleanAndTerminateThread(threadCtrl);
         return ptr;
       }
-      setAqualinkNumericField_new(aqdata, "POOL SP", val, 5);
+      setAqualinkNumericFieldEx(aqdata, "POOL SP", val, 5, false);
     }
   }
 
@@ -490,7 +491,7 @@ void *set_allbutton_SWG( void *ptr )
     return ptr;
   }
 
-  setAqualinkNumericField_new(aqdata, "POOL SP", val, 5);
+  setAqualinkNumericFieldEx(aqdata, "POOL SP", val, 5, false);
 */
   // usually miss this message, not sure why, but wait anyway to make sure programming has ended
   // NSF have see the below message RS Message :-
@@ -1179,6 +1180,7 @@ void *set_allbutton_freeze_heater_temps( void *ptr )
 * "HOUR n xM" the panel had already queued and accepts an hour too far.  Instead wait for the
 * value each keypress should produce, as setAqualinkNumericField() does.
 */
+
 static void hour_menu_string(char *out, size_t size, int hour24)
 {
   if (hour24 == 0)       snprintf(out, size, "HOUR 12 AM");
@@ -1229,36 +1231,24 @@ static bool setAqualinkHourField(struct aqualinkdata *aqdata, int hour24)
   return false;
 }
 
+
+
 void *set_allbutton_time( void *ptr )
 {
   struct programmingThreadCtrl *threadCtrl;
   threadCtrl = (struct programmingThreadCtrl *) ptr;
   struct aqualinkdata *aqdata = threadCtrl->aqdata;
-  
+
   waitForSingleThreadOrTerminate(threadCtrl, AQ_SET_TIME);
   //LOG(ALLB_LOG, LOG_NOTICE, "Setting time on aqualink\n");
 
-  time_t now = time(0);   // get time now
-  struct tm *result = localtime(&now);
-  char hour[20];
+#ifdef NEW_AQ_PROGRAMMER
+  bool accurate_slow = threadCtrl->pArgs.value;
+#else
+  bool accurate_slow = false;
+#endif
 
-  // Add 10 seconds to time since this can take a while to program.
-  // 10 to 20 seconds whould be right, but since there are no seconds we can set, add 30 seconds to get close to minute.
-  // Should probably set this to program the next minute then wait before hitting the final enter command.
-  result->tm_sec += 30;
-  mktime(result);
-  
-  if (result->tm_hour == 0)
-    sprintf(hour, "HOUR 12 AM");
-  else if (result->tm_hour <= 11)
-    sprintf(hour, "HOUR %d AM", result->tm_hour); // Need to fix compiler warning on new GCC, but %2d or %.2d does NOT give correct string
-  else if (result->tm_hour == 12)
-    sprintf(hour, "HOUR 12 PM");
-  else // Must be 13 or more
-    sprintf(hour, "HOUR %d PM", result->tm_hour - 12);
-  
-
-  LOG(ALLB_LOG, LOG_DEBUG, "Setting time to %d/%d/%d %d:%d\n", result->tm_mon + 1, result->tm_mday, result->tm_year + 1900, result->tm_hour + 1, result->tm_min);
+  LOG(ALLB_LOG, LOG_DEBUG, "Setting time\n");
 
   if ( select_menu_item(aqdata, "SET TIME") != true ) {
     LOG(ALLB_LOG, LOG_WARNING, "Could not select SET TIME menu\n");
@@ -1267,23 +1257,69 @@ void *set_allbutton_time( void *ptr )
     cleanAndTerminateThread(threadCtrl);
     return ptr;
   }
-  
-  setAqualinkNumericField(aqdata, "YEAR", result->tm_year + 1900);
-  setAqualinkNumericField(aqdata, "MONTH", result->tm_mon + 1);
-  setAqualinkNumericField(aqdata, "DAY", result->tm_mday);
+
+  // Calculate the time as late as possible, after the slow menu selection.
+  time_t now = time(0);
+  time_t target;
+
+  if (accurate_slow) {
+    target = now - (now % 60) + 60;  // Next full minute
+  } else {
+    target = now + 10;               // Allow for normal programming time
+  }
+
+  struct tm result;
+  localtime_r(&target, &result);     // Thread safe
+
+  LOG(ALLB_LOG, LOG_DEBUG, "Setting time to %d/%d/%d %d:%02d\n", result.tm_mon + 1, result.tm_mday, result.tm_year + 1900, result.tm_hour, result.tm_min);
+
+  setAqualinkNumericField(aqdata, "YEAR", result.tm_year + 1900);
+  setAqualinkNumericField(aqdata, "MONTH", result.tm_mon + 1);
+  setAqualinkNumericField(aqdata, "DAY", result.tm_mday);
   //setAqualinkNumericFieldExtra(aqdata, "HOUR", 11, "PM");
-  if (setAqualinkHourField(aqdata, result->tm_hour) != true) {
-    LOG(ALLB_LOG, LOG_ERR, "Could not set panel hour to '%s', abandoning panel time set\n", hour);
+  if (setAqualinkHourField(aqdata, result.tm_hour) != true) {
+    LOG(ALLB_LOG, LOG_ERR, "Could not set panel hour to %d (24h), abandoning panel time set\n", result.tm_hour);
     cancel_menu();
     cleanAndTerminateThread(threadCtrl);
     return ptr;
   }
-  setAqualinkNumericField(aqdata, "MINUTE", result->tm_min);
-  
+
+  if (accurate_slow) {
+    // Enter the minute, but don't accept it yet
+    setAqualinkNumericFieldEx(aqdata, "MINUTE", result.tm_min, 1, true);
+
+    int wait_secs = (int)(target - time(0));
+    // Missed it, so step the panel forward one minute (not past the hour)
+    if (wait_secs < 0 && wait_secs > -60 && result.tm_min < 59) {
+      send_cmd(KEY_RIGHT);
+      result.tm_min++;
+      target += 60;
+      wait_secs = (int)(target - time(0));
+      LOG(ALLB_LOG, LOG_NOTICE, "Missed target minute, moving to %d:%02d\n", result.tm_hour, result.tm_min);
+    }
+
+    if (wait_secs < 0) {
+      LOG(ALLB_LOG, LOG_WARNING, "Missed target minute by %d sec, setting time now\n", -wait_secs);
+    } else {
+      LOG(ALLB_LOG, LOG_NOTICE, "Waiting for target minute before finalizing time setting (%d sec)\n", wait_secs);
+    }
+
+    // Wait for the target. The 60s check stops a long wait if the system clock is stepped back.
+    while (time(0) < target && target - time(0) <= 60) {
+      usleep(100000);  // 100ms
+    }
+    
+    if (wait_secs > 0) {LOG(ALLB_LOG, LOG_NOTICE, "Finalizing time setting fully synchronized\n", wait_secs);}
+    
+    send_cmd(KEY_ENTER);
+  } else {
+    setAqualinkNumericField(aqdata, "MINUTE", result.tm_min);
+  }
+
   send_cmd(KEY_ENTER);
 
   cleanAndTerminateThread(threadCtrl);
-  
+
   // just stop compiler error, ptr is not valid as it's just been freed
   return ptr;
 }

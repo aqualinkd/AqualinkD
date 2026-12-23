@@ -108,6 +108,7 @@ DeviceID - Byte 7 = Should match request.
 #define RS_SA_AUX6      0x1a
 #define RS_SA_AUX7      0x1b
 
+// Aux B1-8
 #define RS_SA_AUX8      0x1c
 #define RS_SA_AUX9      0x1d
 #define RS_SA_AUX10     0x1e
@@ -117,6 +118,7 @@ DeviceID - Byte 7 = Should match request.
 #define RS_SA_AUX14     0x22
 #define RS_SA_AUX15     0x23
 
+// Aux C1-8
 #define RS_SA_AUX16     0x24
 #define RS_SA_AUX17     0x25
 #define RS_SA_AUX18     0x26
@@ -126,6 +128,7 @@ DeviceID - Byte 7 = Should match request.
 #define RS_SA_AUX22     0x2a
 #define RS_SA_AUX23     0x2b
 
+// Aux D1-8
 #define RS_SA_AUX24     0x2c
 #define RS_SA_AUX25     0x2d
 #define RS_SA_AUX26     0x2e

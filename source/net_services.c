@@ -1310,6 +1310,13 @@ uriAtype action_URI(request_source from, const char *URI, int uri_length, float 
     return uDebugStatus;
 #endif //AQ_MANAGER
 // couple of debug items for testing 
+  } else if (uri_segment_eq(ri1, ri1_len, "set_date_time_sync", false)) {
+    // Allbutton is only programmer that synnc time very accuratly.
+     if(isRS_PANEL) {
+      panel_device_request(_aqualink_data, DATE_TIME_SYNC, 0, 0, from);
+     } else {
+      LOG(NET_LOG,LOG_WARNING, "PDA Not supported yet\n");
+     }
   } else if (uri_segment_eq(ri1, ri1_len, "set_date_time", false)) {
     //aq_programmer(AQ_SET_TIME, NULL, _aqualink_data);
     panel_device_request(_aqualink_data, DATE_TIME, 0, 0, from);

@@ -1237,7 +1237,7 @@ void initPanelButtons(struct aqualinkdata *aqdata, bool rs, int size, bool combo
 
   if (size >= 12) {// NSF This could be 10
     
-    SET_MASK(aqdata->remote_panels, RMT_PWRCTR_0A); // Master panel is remote panel at first ID 
+    //SET_MASK(aqdata->remote_panels, RMT_PWRCTR_0A); // Master panel is remote panel at first ID 
 
     // AUX4 to AUX7 use different LED index & button key codes on RS12 & 16, so reset them
     aqdata->aqbuttons[index-4].led = &aqdata->aqualinkleds[2-1]; // Change
@@ -1629,6 +1629,8 @@ const char* getActionName(action_type type)
     break;
     case DATE_TIME:
       return "Date Time";
+    case DATE_TIME_SYNC:
+      return "Date Time Synchronized";
     break;
     case LIGHT_BRIGHTNESS:
       return "Light Brightness";
@@ -2253,6 +2255,9 @@ bool panel_device_request(struct aqualinkdata *aqdata, action_type type, int dev
     case POOL_HTR_INCREMENT:
     case SPA_HTR_INCREMENT:
       programDeviceValue(aqdata, type, value, deviceIndex, (source==NET_MQTT?true:false) );
+    break;
+    case DATE_TIME_SYNC:
+      aq_programmer(AQ_SET_DATE_TIME_SYNC, NULL, true, AQP_NULL, aqdata); // true must be set for value, otherwise normal Date Time will be performed. 
     break;
     case DATE_TIME:
 #ifdef NEW_AQ_PROGRAMMER

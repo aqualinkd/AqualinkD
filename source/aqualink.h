@@ -194,7 +194,8 @@ typedef enum action_type {
   LIGHT_MODE,
   LIGHT_BRIGHTNESS,
   LIGHT_RGB,
-  DATE_TIME
+  DATE_TIME,
+  DATE_TIME_SYNC
 } action_type;
 
 struct action {
@@ -503,7 +504,7 @@ struct aqualinkdata
   char panel_cpu[AQ_MSGLEN];    // From panel
   char panel_string[AQ_MSGLEN]; // This is from actual PANEL not aqualinkd's config
   uint32_t panel_support_options;
-  uint16_t remote_panels;
+  //uint16_t remote_panels; // We don;t need this any more
   char date[AQ_MSGLEN];
   char time[AQ_MSGLEN];
   char last_message[AQ_MSGLONGLEN+1]; // Last ascii message from panel - allbutton (or PDA) protocol

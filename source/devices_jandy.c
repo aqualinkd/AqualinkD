@@ -1457,11 +1457,13 @@ bool processPacketToRemotePowerCenter(unsigned char *packet_buffer, int packet_l
   if (packet_buffer[3] != 0x02 || packet_length < 12)
     return true;
 
+  /* // Not needed
   switch (packet_buffer[PKT_DEST]) {
     case 0x28: SET_MASK(aqdata->remote_panels, RMT_PWRCTR_1B); break;
     case 0x29: SET_MASK(aqdata->remote_panels, RMT_PWRCTR_2C); break;
     case 0x2a: SET_MASK(aqdata->remote_panels, RMT_PWRCTR_3D); break;
   }
+  */
 
   const unsigned char *leds = &packet_buffer[4];
   int bank = packet_buffer[PKT_DEST] - 0x28; // by address, whichever banks are fitted: 0=B 1=C 2=D
