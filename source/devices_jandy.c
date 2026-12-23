@@ -1470,11 +1470,8 @@ bool processPacketToRemotePowerCenter(unsigned char *packet_buffer, int packet_l
 
   for (int relay = (bank == 0 ? 5 : 1); relay <= 8; relay++) { // B1-B4 already come from AllButton
     // B1=AUX8 ... D8=AUX31. A panel_type without this bank has no matching button, so nothing is set.
-    unsigned char rssd_code = RS_SA_AUX8 + (8 * bank) + (relay - 1);
-    int idx = 0;
-    while (idx < aqdata->total_buttons && aqdata->aqbuttons[idx].rssd_code != rssd_code)
-      idx++;
-    if (idx >= aqdata->total_buttons)
+    int idx = buttonIndexFromRSSDcode(aqdata, RS_SA_AUX8 + (8 * bank) + (relay - 1));
+    if (idx < 0)
       continue;
 
     int led_idx = relay + 3;

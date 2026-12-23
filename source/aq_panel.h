@@ -97,6 +97,7 @@ uint8_t setPanelInformationFromPanelMsg(struct aqualinkdata *aqdata, const char 
 //void initButtons(struct aqualinkdata *aqdata);
 void setPanelByName(struct aqualinkdata *aqdata, const char *str);
 void setPanel(struct aqualinkdata *aqdata, bool rs, int size, bool combo, bool dual);
+int buttonIndexFromRSSDcode(const struct aqualinkdata *aqdata, unsigned char rssd_code);
 const char* getPanelString();
 const char* getShortPanelString();
 

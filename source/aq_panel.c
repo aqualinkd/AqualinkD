@@ -1526,6 +1526,7 @@ void initPanelButtons(struct aqualinkdata *aqdata, bool rs, int size, bool combo
   aqdata->aqbuttons[index].name = BTN_EXT_AUX;
   aqdata->aqbuttons[index].code = KEY_EXT_AUX;
   aqdata->aqbuttons[index].special_mask = 0;
+  aqdata->aqbuttons[index].rssd_code = NUL; // could be left over from an AUX if the panel size changed
   index++;
 
   // Set the sizes for button index
@@ -1552,6 +1553,17 @@ void initPanelButtons(struct aqualinkdata *aqdata, bool rs, int size, bool combo
     }
   }
 #endif
+}
+
+// Index of the first button with this serial adapter ID, or -1 if this panel_type doesn't have it.
+// Virtual buttons use 0x10-0x15 for OneTouch IDs, so only pass AUX codes.
+int buttonIndexFromRSSDcode(const struct aqualinkdata *aqdata, unsigned char rssd_code)
+{
+  for (int i=0; i < aqdata->total_buttons; i++) {
+    if (aqdata->aqbuttons[i].rssd_code == rssd_code)
+      return i;
+  }
+  return -1;
 }
 
 const char* getRequestName(request_source source)

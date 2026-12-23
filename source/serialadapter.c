@@ -7,6 +7,7 @@
 
 #include "aq_serial.h"
 #include "aqualink.h"
+#include "aq_panel.h"
 #include "serialadapter.h"
 #include "packetLogger.h"
 #include "color_lights.h"
@@ -513,9 +514,9 @@ bool process_rssadapter_packet(unsigned char *packet, int length, struct aqualin
 
       if (packet[7] >= RS_SA_AUX12 && packet[7] <= RS_SA_AUX31) {
         int auxnum = (packet[7] - RS_SA_AUX12) + 12;   // 12..31
-        int btn    = auxnum + 1;                       // aqbuttons index (13..32)
+        int btn    = buttonIndexFromRSSDcode(aqdata, packet[7]);
 
-        if (btn <= aqdata->total_buttons) {
+        if (btn >= 0) {
           LOG(RSSA_LOG, LOG_INFO, "AUX%d %d - %s = mapped to button '%s'\n", auxnum, packet[6], TEMP_decodeAuxStatus(packet[6]), aqdata->aqbuttons[btn].name);
           rtn |= setLEDstate(aqdata->aqbuttons[btn].led, packet[6], aqdata);
         }
