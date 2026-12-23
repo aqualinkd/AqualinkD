@@ -27,6 +27,7 @@
 #include "aq_mqtt.h"
 #include "packetLogger.h"
 #include "iaqualink.h"
+#include "serialadapter.h"
 
 #include "json_messages.h"
 /*
@@ -1378,8 +1379,9 @@ Notes for Protocol Parsing:
   AqualinkD button config, blindly maps aqdata->aqbuttons[index] index = 13 to 32 for these buttons.
   
   It is viable to not have remote power center / banks in order.  ie only D or B & D.
-  Since we are using ordering 13 to 32, panel D may not always be the last 8.
-  So as we work over these status, we need to shift the index. 
+  Seen on an RS16 Combo rev T.1 with B & D but no C (#575): the panel keeps each bank on its own serial
+  adapter ID's (B=0x1c-0x23, C=0x24-0x2b, D=0x2c-0x33) even if a bank before it is missing.
+  So find the button by that ID (rssd_code) and not by position.
   
   ***** RS16 start index=13 led=20
   ***** RS24 start index=17 led=24
@@ -1462,40 +1464,22 @@ bool processPacketToRemotePowerCenter(unsigned char *packet_buffer, int packet_l
   }
 
   const unsigned char *leds = &packet_buffer[4];
-  int pos; // how many remote banks are present before this one
+  int bank = packet_buffer[PKT_DEST] - 0x28; // by address, whichever banks are fitted: 0=B 1=C 2=D
+  if (bank < 0 || bank > 2)
+    return true;
 
-  switch (packet_buffer[PKT_DEST]) {
-    case 0x28:
-      pos = 0;
-    break;
-    case 0x29:
-      pos = MASK_IS_SET(aqdata->remote_panels, RMT_PWRCTR_1B) ? 1 : 0;
-    break;
-    case 0x2a:
-      pos = (MASK_IS_SET(aqdata->remote_panels, RMT_PWRCTR_1B) ? 1 : 0) +
-            (MASK_IS_SET(aqdata->remote_panels, RMT_PWRCTR_2C) ? 1 : 0);
-    break;
-    default:
-      return true;
-  }
-
-  int first_relay, first_index;
-  if (pos == 0) {            // first bank: B1-B4 already come from AllButton
-    first_relay = 5;         // B5-B8 -> index 13..16
-    first_index = 13;
-  } else {                   // later banks: all 8 relays, 17..24, 25..32
-    first_relay = 1;
-    first_index = 17 + 8 * (pos - 1);
-  }
-
-  for (int relay = first_relay; relay <= 8; relay++) {
-    int idx = first_index + (relay - first_relay);
-    if (idx >= aqdata->total_buttons)   // 4-relay boards / RS12, RS16 etc.
-      break;
+  for (int relay = (bank == 0 ? 5 : 1); relay <= 8; relay++) { // B1-B4 already come from AllButton
+    // B1=AUX8 ... D8=AUX31. A panel_type without this bank has no matching button, so nothing is set.
+    unsigned char rssd_code = RS_SA_AUX8 + (8 * bank) + (relay - 1);
+    int idx = 0;
+    while (idx < aqdata->total_buttons && aqdata->aqbuttons[idx].rssd_code != rssd_code)
+      idx++;
+    if (idx >= aqdata->total_buttons)
+      continue;
 
     int led_idx = relay + 3;
     bool is_on = rpcLedIsOn(leds, led_idx);
-    aqdata->aqbuttons[idx].led->state = is_on ? ON : OFF;
+    SET_IF_CHANGED(aqdata->aqbuttons[idx].led->state, (is_on ? ON : OFF), aqdata->is_dirty);
     
     if (shouldPrintJAndyDebugPacket() && log_pos < sizeof(relay_log) - 1) {
       int n = snprintf(relay_log + log_pos, sizeof(relay_log) - log_pos, "%s%d=%s",log_pos > 0 ? " " : "",led_idx,is_on ? "ON" : "OFF");
