@@ -1,0 +1,4 @@
+enabled = 1
+filter = all
+# addrs = 0x01,0x02
+# log_file = C:\netio_log.txt
