@@ -37,6 +37,7 @@
 #define READ_RS485_HEATPUMP      (1 << 7) // Read HeatPump messages
 #define READ_RS485_JLIGHT        (1 << 8) // Read Jandy infinite watercolor light
 #define READ_RS485_JAN_CHEM_ANLZ (1 << 9) // Read TrueSens
+#define READ_RS485_RMT_CTRL_PNL  (1 << 10) // Read Remote Control Panel
 
 #define MAX_RSSD_LOG_FILTERS 4
 
@@ -65,6 +66,10 @@ struct aqconfig
   char *config_file;
   char *listen_address;
   char *serial_port;
+#ifdef INJECT_PASSIVE_SERIAL_PORT
+  char *passive_serial_port;
+#endif
+  bool force_panel_rev;
   unsigned int log_level;
   unsigned int mg_log_level;
   bool log_msec_ts;
@@ -72,7 +77,8 @@ struct aqconfig
   char *web_config;
   unsigned char device_id;
   unsigned char rssa_device_id;
-  uint16_t paneltype_mask;
+  uint32_t paneltype_mask;
+  //int remote_panel_size;
   unsigned char extended_device_id;
   unsigned char extended_device_id2;
   bool extended_device_id_programming;
@@ -91,9 +97,17 @@ struct aqconfig
   //bool mqtt_hass_discover_use_mac;
   bool mqtt_discovery_use_mac;
   //char mqtt_ID[MQTT_ID_LEN+1];
-  float light_programming_mode;
+
+  float light_programming_mode; // This is the pulse timings
   int light_programming_initial_on;
   int light_programming_initial_off;
+
+  // Need to rename the above to below
+  //float light_programming_pulseOnOff;
+  //int light_programming_initialOn;         // Initial stabilization duration (seconds)
+  //int light_programming_resetOff;          // Duration OFF required for mode reset (seconds)
+  
+
   bool light_programming_advance_mode;
   light_program_interface light_programming_interface; // 0=let AqualinkD decide, 1=allbutton, 2=onetouch(N/A), 3=AqualinkTouch, 4=iaqualink(N/A)
   bool light_programming_iaqualink_delay; 
@@ -213,7 +227,7 @@ typedef enum cfg_value_type{
 
 #define CFG_PERSISTANT        (1 << 0) // Don't free memory, things referance the pointer
 #define CFG_GRP_ADVANCED      (1 << 1) // Show in group advanced
-#define CFG_READONLY          (1 << 2) // Don't show in UI, but do write to CFG file. (Maybe display in UI but no edit)
+#define CFG_READONLY          (1 << 2) // Don't show in UI, but do write to CFG file.
 #define CFG_HIDE              (1 << 3) // Don't show in any UI listing, don't write to CFG file.
 //#define CFG_READONLY          (1 << 4) // Don't show in UI, but do write to CFG file.
 #define CFG_PASSWD_MASK       (1 << 4) // Mask password with *****
@@ -254,6 +268,7 @@ int _numCfgParams;
 #define CFG_V_BOOL                              "[\"Yes\", \"No\"]"
 
 #define CFG_N_serial_port                       "serial_port"
+#define CFG_N_passive_serial_port               "passive_serial_port"
 #define CFG_N_log_level                         "log_level"
 #define CFG_N_MG_log_level                      "mg_log_level"
 #define CFG_N_log_msec_ts                       "log_msec_ts"
@@ -346,6 +361,7 @@ int _numCfgParams;
 #define CFG_N_save_debug_log_masks              "save_debug_log_masks"
 #define CFG_N_save_light_programming_value      "save_light_programming_value"
 
+#define CFG_N_force_panel_rev                   "force_panel_rev" 
 
 //#define CFG_V_UOM "[\"°C\", \"°F\", \"K\", \"Hz\", \"GHz\", \"Pa\", \"0x41\", \"hPa\", \"bar\", \"mbar\", \"inHg\", \"psi\", \"L\", \"mL\", \"m³\", \"ft³\", \"fl. oz.\", \"m³/h\", \"ft³/m\"]"
 

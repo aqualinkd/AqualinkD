@@ -33,6 +33,8 @@
 #include "packetLogger.h"
 #include "rs_msg_utils.h"
 
+#include "serialadapter.h"
+
 #ifdef RS485MON
   // Make us look like config.c when we load config.h so we get globals.
   #define CONFIG_C
@@ -43,7 +45,7 @@
 #define PACKET_MAX 1200
 #define PROBE_CYCLES 2
 
-#define VERSION "rs485mon V2.12"
+#define VERSION "rs485mon V2.13"
 
 /*
 typedef enum used {
@@ -66,6 +68,10 @@ struct aqconfig _aqconfig_;
 
 char _panelType[AQ_MSGLEN];
 char _panelRev[AQ_MSGLEN];
+//char _modelName[AQ_MSGLEN]; // Model from RS serial adapter.
+uint16_t _model_num = 0; // Model from RS serial adapter.
+int _remotePanelCircuits = 0; // Remote circuits on RS Serial Adapter. 
+
 bool _panelPDA = false;
 int _panelRevInt = 0;
 
@@ -94,7 +100,6 @@ int sl_timespec_subtract (struct timespec *result, const struct timespec *x, con
 
 int _rs485mon(int rs_fd, char *port_name, int logPackets, int logLevel, bool panleProbe, bool rsSerialSpeedTest, bool errorMonitor, bool printAllIDs, bool timePackets);
 
-
 #ifdef RS485MON
 void broadcast_log(char *msg){
   // Do nothing, just for utils.c to work.
@@ -108,6 +113,38 @@ void intHandler(int dummy) {
 bool isAqualinkDStopping() {
   return !_keepRunning;
 }
+
+// This is duplicate of what's in aq_panel.c   NEED TO FIND A BETTER PLACE
+const char *jandy_model_name(uint16_t model_num) {
+    switch (model_num) {
+        case 6520: return "RS-8 Combo";
+        case 6521: return "RS-6 Combo";
+        case 6522: return "RS-4 Combo";
+        case 6523: return "RS-8 Only";
+        case 6524: return "RS-6 Only";
+        case 6525: return "RS-4 Only";
+        case 6526: return "RS-6/2 Dual";
+        case 6536: return "PD8 Combo";
+        case 6537: return "PD8 Only";
+        case 7201: return "RS-12 Combo";
+        case 7202: return "RS-16 Combo";
+        case 7214: return "RS-12 Only";
+        case 7215: return "RS-16 Only";
+        case 7216: return "RS-2/10 Dual";
+        case 7217: return "RS-2/14 Dual";
+        // The below are made up for the sake of completeness, as they are not officially documented.
+        // They are the 16 or 14 equiv + 24 or 32 (#circuits) + 1000
+        case 8226:return "RS-24 Combo";
+        case 8239:return "RS-24 Only";
+        case 8241:return "RS-2/24 Dual";
+        case 8234:return "RS-32 Combo";
+        case 8247:return "RS-32 Only";
+        case 8249:return "RS-2/32 Dual";
+
+        default:   return NULL;   /* or "Unknown" */
+    }
+}
+
 #else
 int rs485mon (int rs_fd, char *port_name, int logLevel, int slogger_packets, char *slogger_ids) 
 {
@@ -181,6 +218,9 @@ int rs485mon (int rs_fd, char *port_name, int logLevel, int slogger_packets, cha
 #define P_RWCTL " <-- Remote wireless controller (Screen Logic)"
 #define P_CTL " <-- Pool controller (EasyTouch)"
 
+
+
+
 // 0xE0 -> this is pump ID on rev W panel (16 pumps available total) - so maybe last is 0xF0 or 0xEF
 
 const char *getDevice(unsigned char ID)
@@ -247,69 +287,6 @@ const char *getDevice(unsigned char ID)
 
   return UNKNOWN;
 }
-
-/*
-const char *getDevice(unsigned char ID) {
-  if (ID >= 0x00 && ID <= 0x03)
-    return MASTER;
-
-  if (ID >= 0x08 && ID <= 0x0B)
-    return KEYPAD;
-
-  if (ID >= 0x50 && ID <= 0x53)
-    return SWG;
-
-  if (ID >= 0x20 && ID <= 0x23)
-    return SPA_R;
-
-  if (ID >= 0x30 && ID <= 0x33)
-    return AQUA;
-
-  if (ID >= 0x38 && ID <= 0x3B)
-    return LX_HEATER;
-
-  if (ID >= 0x40 && ID <= 0x43)
-    return ONE_T;
-
-  if (ID >= 0x48 && ID <= 0x4B)
-    return RS_SERL;
-
-  if (ID >= 0x58 && ID <= 0x5B)
-    return PC_DOCK;
-
-  if (ID >= 0x60 && ID <= 0x63)
-    return PDA;
-
-  if (ID >= 0x68 && ID <= 0x6B)
-    return JXI_HEATER;
-
-  if (ID >= 0x70 && ID <= 0x73)
-    return HEAT_PUMP;
-
-  // Looks like 0xe0 is also a Jandy ePump
-  if (ID >= 0x78 && ID <= 0x7B)
-    return EPUMP;
-
-  if (ID >= 0x80 && ID <= 0x83)
-    return CHEM;
-
-  if (ID >= 0xA0 && ID <= 0xA3)
-    return IAQLNK2;
-
-  if (ID >= 0x28 && ID <= 0x2B)
-    return REM_PWR_CENT;
-
-  if (ID >= 0xE0 && ID <= 0xEF)
-    return EPUMP2;
-
-  if (ID >= 0xF0 && ID <= 0xF4) // 0xF4 is total guess.
-    return JWC_LIGHTS;
-  //if (ID == 0x08)
-  //  return KEYPAD;
-
-  return UNKNOWN;
-}
-*/
 
 
 const char *getPentairDevice(unsigned char ID) {
@@ -422,13 +399,18 @@ char* canUseExtended(unsigned char ID) {
   return "";
 }
 
-void getPanelInfo(int rs_fd, unsigned char *packet_buffer, int packet_length)
+void getPanelInfo(int rs_fd, unsigned char *packet_buffer, int packet_length, bool reset)
 {
   static unsigned char getPanelRev[] = {0x00,0x14,0x01};
   static unsigned char getPanelType[] = {0x00,0x14,0x02};
   static int msgcnt=0;
   static int found=0;
 
+  if (reset) {
+    msgcnt=0;
+    found=0;
+    return;
+  }
   if (found >= 2)
     return;
 
@@ -462,11 +444,15 @@ void getPanelInfo(int rs_fd, unsigned char *packet_buffer, int packet_length)
 
 }
 
-void getPanelInfoAllB(int rs_fd, unsigned char *packet_buffer, int packet_length)
+void getPanelInfoAllB(int rs_fd, unsigned char *packet_buffer, int packet_length, bool reset)
 {
   static unsigned char allbID = 0x00;
   static bool found=false;
 
+  if (reset) {
+    found=false;
+    return;
+  }
   if (found)
     return;
 
@@ -488,6 +474,87 @@ void getPanelInfoAllB(int rs_fd, unsigned char *packet_buffer, int packet_length
     }
     send_ack(rs_fd, 0x00);
   }
+}
+
+const char *decodeAuxStatus(unsigned char pkt)
+{
+  switch(pkt) {
+    case 0:
+      return "OFF";
+    break;
+    case 1:
+      return "ON";
+    break;
+    case 17:
+      return "Unavailable";
+    break;
+  }
+
+  return "Unknown";
+}
+
+void getPanelInfoRSserial(int rs_fd, unsigned char *packet_buffer, int packet_length, bool reset)
+{
+  
+  static unsigned char AuxN = 0x1d; // 0x0c is first circuit.  0x20 is Aux 12, 0x1d is aux 9 (so next circuit on anything larger than RS8)
+  unsigned char getAux[] = {0x00,0x01,0x00,0x00};
+  unsigned char probe_reply[] = {0x00,0x01,0x00,0x05};
+  unsigned char rssa_null[]   = {0x00,0x01,0x00,0x00};
+  static char maxAux=0x00;
+
+  static bool found=false;
+  static bool gotCircuits=false;
+
+  if (reset) {
+    AuxN = 0x1d;
+    maxAux=0x00;
+    found=false;
+    gotCircuits=false;
+    return;
+  }
+
+  if (found && gotCircuits)
+    return;
+
+  if (packet_buffer[PKT_CMD] == CMD_PROBE) {
+    //send_ack(rs_fd, 0x00);
+    send_jandy_command(rs_fd, probe_reply, 4);
+    return;
+  } else if (packet_buffer[3] == 0x13 && packet_buffer[4] == 0x00) {
+    _model_num = ((uint16_t)packet_buffer[5] << 8) | packet_buffer[6];
+    //printf("\nRS Serial Adapter Model: %s (%d)\n", jandy_model_name(_model_num), _model_num);
+    found=true;
+    if (_model_num <= 7201) {gotCircuits=true;}  // below RS-12 don't have remote aux circuits, so we are done.
+    send_jandy_command(rs_fd, rssa_null, 4);
+    return;
+  } else if (packet_buffer[4] == 0x03 || packet_buffer[4] == 0x02) {
+    //printf( "ID=0x%02hhx, state=0x%02hhx =%s\n", packet_buffer[7], packet_buffer[6], decodeAuxStatus(packet_buffer[6]));
+    if (packet_buffer[6] != 0x11 ) {
+      maxAux = packet_buffer[7];
+      _remotePanelCircuits++;
+    } else if (packet_buffer[6] == 0x11 ) {
+      gotCircuits=true;
+      goto finished;
+    }
+    send_jandy_command(rs_fd, rssa_null, 4);
+    return;
+  } else if (packet_buffer[3] != CMD_STATUS && packet_buffer[3] != 0x07) { // 0x07 is second part of set message
+    send_jandy_command(rs_fd, rssa_null, 4);
+    return;
+  }
+
+finished:
+  if (AuxN > 0x33 || gotCircuits==true ) { 
+    gotCircuits=true;
+    // Reset remote circuits here
+    _remotePanelCircuits = (unsigned int)maxAux - (unsigned int)0x13;
+    //_remotePanelCircuits = (unsigned int)maxAux; // This is total circuits
+    
+    return;
+  }
+
+  getAux[3] = AuxN++;
+  send_jandy_command(rs_fd, getAux, 4);
 }
 
 bool filterMatch(unsigned char ID, unsigned char *packet_buffer, bool failNoFilters) {
@@ -799,6 +866,10 @@ int _rs485mon(int rs_fd, char *port_name, int logPackets, int logLevel, bool pan
     probeCycle = true;
   }
 
+  getPanelInfo(0, NULL, 0, true);
+  getPanelInfoRSserial(0, NULL, 0, true);
+  getPanelInfoAllB(0, NULL, 0, true);
+
   clock_gettime(CLOCK_REALTIME, &start_time);
   if (timePackets) {
     clock_gettime(CLOCK_REALTIME, &packet_start_time);
@@ -861,6 +932,7 @@ int _rs485mon(int rs_fd, char *port_name, int logPackets, int logLevel, bool pan
             ))
           {
             firstProbe = packet_buffer[PKT_DEST];
+            LOG(SLOG_LOG, LOG_NOTICE, "Anchoring on Probe = 0x%02hhx\n",firstProbe);
             //printf("\nFirst Probe = 0x%02hhx\n",firstProbe);
           } else if ( firstProbe != 0x00 && packet_buffer[PKT_DEST] == firstProbe && packet_buffer[PKT_CMD] == CMD_PROBE ) {
             //printf("\nGot probe again after %d packets\n",received_packets);
@@ -923,9 +995,11 @@ int _rs485mon(int rs_fd, char *port_name, int logPackets, int logLevel, bool pan
          }
 
          if (panleProbe && packet_buffer[PKT_DEST] == 0x58 ) {
-           getPanelInfo(rs_fd, packet_buffer, packet_length);
+           getPanelInfo(rs_fd, packet_buffer, packet_length, false);
+         } else if (panleProbe && packet_buffer[PKT_DEST] == 0x48 ) {
+           getPanelInfoRSserial(rs_fd, packet_buffer, packet_length, false);
          } else if (panleProbe && _panelRevInt == 0 && (packet_buffer[PKT_DEST] >= 0x08 && packet_buffer[PKT_DEST] <= 0x0B) ){
-           getPanelInfoAllB(rs_fd, packet_buffer, packet_length);
+           getPanelInfoAllB(rs_fd, packet_buffer, packet_length, false);
          }
   
         lastID = packet_buffer[PKT_DEST];
@@ -991,7 +1065,23 @@ int _rs485mon(int rs_fd, char *port_name, int logPackets, int logLevel, bool pan
     LOG(SLOG_LOG, LOG_NOTICE, "RS485 interface received %d packets in %d seconds (~%.2f Msg/Sec)\n", received_packets, elapsed.tv_sec, (received_packets / (float)elapsed.tv_sec) );
   }
 
-  LOG(SLOG_LOG, LOG_NOTICE, "Jandy Control Panel Model   : %s\n", _panelType);
+  if (_model_num > 0) {
+    LOG(SLOG_LOG, LOG_NOTICE, "Jandy Control Panel Model   :  %s (%d)\n", jandy_model_name(_model_num), _model_num);
+    if (_remotePanelCircuits > 0) {
+      LOG(SLOG_LOG, LOG_NOTICE, "Remote Panel(s) Aux Circuits:  %d\n", _remotePanelCircuits);
+      
+      if (_remotePanelCircuits > 18) {
+        // Set remote circuits to 24 or 32
+        _remotePanelCircuits = (_remotePanelCircuits < 26) ? 24 : 32;
+        const char *model_name = jandy_model_name(_model_num + _remotePanelCircuits + 1000);
+        // Overide panel type to one of out fake names
+        strcpy(_panelType, model_name);
+      }
+    }
+  } else {
+    LOG(SLOG_LOG, LOG_NOTICE, "Jandy Control Panel Model   : %s\n", _panelType);
+  }
+
   LOG(SLOG_LOG, LOG_NOTICE, "Jandy Control Panel Version : %s\n", _panelRev);
   
 

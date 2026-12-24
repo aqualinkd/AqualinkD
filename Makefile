@@ -108,6 +108,10 @@ else
   endif
 endif
 
+ifneq ($(filter release buildrelease quickbuild,$(MAKECMDGOALS)),)
+    AQ_FLAGS += -D AQ_RELEASE
+endif
+
 
 # Put all flags together.
 CFLAGS = $(GCCFLAGS) $(AQ_FLAGS) $(MGFLAGS) -DGIT_HASH="\"$(GIT_HASH)\""

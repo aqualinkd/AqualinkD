@@ -11,6 +11,7 @@
 #include "config.h"
 #include "rs_msg_utils.h"
 
+#include "serialadapter.h"
 
 #define MAX_AUTO_PACKETS 1200
 
@@ -77,6 +78,42 @@ void *_getPanelInfoPCdock(int rs_fd, unsigned char *packet_buffer)
 
 }
 
+void *_getPanelInfoRSserial(int rs_fd, unsigned char *packet_buffer)
+{
+  static unsigned char AuxN = 0x1d; // 0x0c is first circuit.  0x20 is Aux 12, 0x1d is aux 9 (so next circuit on anything larger than RS8)
+  unsigned char getAux[] = {0x00,0x01,0x00,0x00};
+  unsigned char probe_reply[] = {0x00,0x01,0x00,0x05};
+  unsigned char rssa_null[]   = {0x00,0x01,0x00,0x00};
+
+  static bool found=false;
+  static bool gotCircuits=false;
+
+  if (found && gotCircuits)
+    return NULL;
+
+  if (packet_buffer[PKT_CMD] == CMD_PROBE) {
+    send_jandy_command(rs_fd, probe_reply, 4);
+    return packet_buffer;
+  } else if (packet_buffer[3] == 0x13 && packet_buffer[4] == 0x00) {
+    found=true;
+    send_jandy_command(rs_fd, rssa_null, 4);
+    return packet_buffer;
+  } else if (packet_buffer[4] == 0x03 || packet_buffer[4] == 0x02) {
+    send_jandy_command(rs_fd, rssa_null, 4);
+    return packet_buffer;
+  } else if (packet_buffer[3] != CMD_STATUS && packet_buffer[3] != 0x07) { // 0x07 is second part of set message
+    send_jandy_command(rs_fd, rssa_null, 4);
+    return packet_buffer;
+  }
+
+  if (AuxN > 0x33){gotCircuits = true; return NULL;}
+
+  getAux[3] = AuxN++;
+  send_jandy_command(rs_fd, getAux, 4);
+
+  return packet_buffer;
+}
+
 
 bool auto_configure(struct aqualinkdata *aqdata, unsigned char* packet, int packet_length, int rs_fd) {
   // Loop over PROBE packets and store any we can use,
@@ -102,6 +139,8 @@ bool auto_configure(struct aqualinkdata *aqdata, unsigned char* packet, int pack
   static int loopsCompleted=0;
   static unsigned char passMessageAllB = 0xFF;
   static unsigned char passMessagePCdock = 0xFF;
+  static unsigned char passMessageRSserial = 0xFF;
+  static bool gotRSSerialInfo = false; // Only need if RS12+ panel.
 
   char *msg_ptr;
 
@@ -114,6 +153,7 @@ bool auto_configure(struct aqualinkdata *aqdata, unsigned char* packet, int pack
 
   if (packet[PKT_DEST] == passMessageAllB && gotRev == false) {
     if ( (msg_ptr = _getPanelInfoAllB(rs_fd, packet)) != NULL) {
+      //if (gotPsize = false) {return false;} // Serialadapter set the size, it takes presidence.
       uint8_t sets = setPanelInformationFromPanelMsg(aqdata, msg_ptr, PANEL_CPU | PANEL_REV, SIM_NONE);
       if (isMASK_SET(sets, PANEL_REV))
         gotRev = true;
@@ -121,11 +161,53 @@ bool auto_configure(struct aqualinkdata *aqdata, unsigned char* packet, int pack
     }
   } else if (packet[PKT_DEST] == passMessagePCdock && (gotRev == false || gotPsize == false) ) {
     if ( (msg_ptr = _getPanelInfoPCdock(rs_fd, packet)) != NULL) {
-      uint8_t sets = setPanelInformationFromPanelMsg(aqdata, msg_ptr,  PANEL_REV | PANEL_STRING, SIM_NONE);
+      
+      //if (gotPsize == false) {return false;} // Serialadapter set the size, it takes presidence.
+      //uint8_t sets = setPanelInformationFromPanelMsg(aqdata, msg_ptr,  PANEL_REV | PANEL_STRING, SIM_NONE);
+      uint8_t sets = setPanelInformationFromPanelMsg(aqdata, msg_ptr, gotPsize ? PANEL_REV : (PANEL_REV | PANEL_STRING), SIM_NONE);
       if (isMASK_SET(sets, PANEL_REV))
         gotRev = true;
-      if (isMASK_SET(sets, PANEL_STRING))
+      if (isMASK_SET(sets, PANEL_STRING)) {
         gotPsize = true;
+        if (PANEL_SIZE() <= 14) {
+          //printf("******PANEL SIZE REPORTS %d  AND less that 10\n",PANEL_SIZE());
+          gotRSSerialInfo=true; // Panel has no remotePC's so no need to RS serial to run.
+        } else {
+          gotPsize = false; // reset psize to let RSserial adapter probe external PC's.
+        }
+      }
+      return false;
+    }
+  } if (packet[PKT_DEST] == passMessageRSserial && gotRSSerialInfo == false) {
+    //printf( "RS Serial reply To=0x%02hhx,  3=0x%02hhx, 4=0x%02hhx\n", packet[PKT_DEST], packet[3], packet[4]);
+    static uint16_t model;
+    static char maxAux=0x00;
+    if (packet[3] == 0x13 && packet[4] == 0x00) {
+      model =  ((uint16_t)packet[5] << 8) | packet[6];
+      if (model <= 7201) {
+        uint8_t sets = setPanelInformationFromPanelMsg(aqdata, jandy_model_name(model), PANEL_STRING, SIM_NONE);
+        if (isMASK_SET(sets, PANEL_STRING)) {
+          gotPsize = true;
+        }
+        gotRSSerialInfo=true;
+      }
+      //return false;
+    } else if (packet[4] == 0x03 || packet[4] == 0x02) { 
+      //printf( "ID=0x%02hhx, state=0x%02hhx\n", packet[7], packet[6]);
+      if (packet[6] != 0x11 ) {maxAux = packet[7];}
+      if (packet[6] == 0x11 || packet[7] == RS_SA_AUX31) {
+        int remotePanelCircuits = (unsigned int)maxAux - (unsigned int)0x13;
+        remotePanelCircuits = (remotePanelCircuits < 26) ? 24 : 32;
+        const char *model_name = jandy_model_name(model + remotePanelCircuits + 1000);
+        LOG(AQUA_LOG, LOG_NOTICE, "Resizing panel to %s due to found %d circuits (%d are remote)\n", model_name, remotePanelCircuits, remotePanelCircuits-8);
+        setPanelInformationFromPanelMsg(aqdata, model_name, PANEL_STRING | PANEL_STRING_FORCE, SIM_NONE);
+        gotPsize = true;
+        gotRev = true; // We haven't got the vRev, but don;t need it here either.
+        gotRSSerialInfo=true;
+        return false;
+      }
+    }
+    if ( (msg_ptr = _getPanelInfoRSserial(rs_fd, packet)) != NULL) {
       return false;
     }
   } else if ( packet[PKT_CMD] == CMD_PROBE ) {
@@ -137,6 +219,11 @@ bool auto_configure(struct aqualinkdata *aqdata, unsigned char* packet, int pack
     } else if ( packet[PKT_DEST] == 0x58 && (gotRev == false || gotPsize == false) && passMessagePCdock == 0xFF) {
       _getPanelInfoPCdock(rs_fd, packet);
       passMessagePCdock = packet[PKT_DEST];
+      LOG(AQUA_LOG, LOG_NOTICE, "Using id=0x%02hhx to probe panel for information\n",packet[PKT_DEST]);
+      return false;
+    } else if ( packet[PKT_DEST] == 0x48 && (gotRev == false || gotPsize == false || gotRSSerialInfo == false) && passMessageRSserial == 0xFF) {
+      _getPanelInfoRSserial(rs_fd, packet);
+      passMessageRSserial = packet[PKT_DEST];
       LOG(AQUA_LOG, LOG_NOTICE, "Using id=0x%02hhx to probe panel for information\n",packet[PKT_DEST]);
       return false;
     }
@@ -283,8 +370,12 @@ bool auto_configure(struct aqualinkdata *aqdata, unsigned char* packet, int pack
     }
   }
 
-  LOG(AQUA_LOG,LOG_NOTICE, "Finished Autoconfigure using device_id=0x%02hhx rssa_device_id=0x%02hhx extended_device_id=0x%02hhx (%s iAqualink2/3)\n",
-                              _aqconfig_.device_id,_aqconfig_.rssa_device_id,_aqconfig_.extended_device_id,  _aqconfig_.enable_iaqualink?"Enable":"Disable");
+  LOG(AQUA_LOG,LOG_NOTICE, "Finished Autoconfigure using panel_type=%s device_id=0x%02hhx rssa_device_id=0x%02hhx extended_device_id=0x%02hhx (%s iAqualink2/3)\n",
+                             getPanelString(), _aqconfig_.device_id,_aqconfig_.rssa_device_id,_aqconfig_.extended_device_id,  _aqconfig_.enable_iaqualink?"Enable":"Disable");
+  
+  LOG(AQUA_LOG,LOG_WARNING, "Make sure to update / save the new aqualinkd configuration that will significantly speed up startup time!\n");
+  LOG(AQUA_LOG,LOG_WARNING, "******************************************************************************************************************\n");
+  
   removeMASK(aqdata->status_mask, AUTOCONFIGURE_ID);
   SET_DIRTY(aqdata->is_dirty);
 

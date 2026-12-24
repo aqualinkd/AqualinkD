@@ -40,11 +40,206 @@
 #include <sys/select.h>
 
 
-#define SERIAL_READ_TIMEOUT_SEC 2;
+#define SERIAL_READ_TIMEOUT_SEC 2
 
 static int _RS485_fds = -1;
 
 static struct timespec _last_serial_read_time;
+
+#ifdef INJECT_PASSIVE_SERIAL_PORT
+/*
+ * Passive (read only) packet source.
+ *
+ * _aqconfig_.passive_serial_port is a second device (a socat pty fed by the NetIO proxy) that carries
+ * complete RS485 frames, in wire format, that never reached the real bus (traffic between Pwrcntr and
+ * devices simulated over NetIO.dll).  get_packet() merges these frames with the real port.
+ *
+ * Rules:
+ *  - the port is opened O_RDONLY, we never write to it.
+ *  - a frame is always read whole from one source before the other is looked at.
+ *  - the two ports take turns when both have data: PASSIVE_REAL_STREAK real frames, then one passive
+ *    turn.  A busy real bus (the next real frame is always already waiting when get_packet() is called
+ *    again) therefore can never starve the passive port.  Passive turns are not timed against the real
+ *    bus: nothing can be, AqualinkD's own processing already takes longer than any sensible idle window.
+ *    The cost is that a passive pair can land between a real poll and the real reply to it.
+ *  - after a passive master->device frame is returned, the reply is taken next (short grace wait that
+ *    is abandoned the moment the real port has data).
+ *  - nothing is ever written in response to a passive frame (see send_packet()).
+ */
+#ifndef PASSIVE_REAL_STREAK
+#define PASSIVE_REAL_STREAK        1    // real frames served in a row while passive data waits, then passive gets a turn
+#endif
+#ifndef PASSIVE_REPLY_GRACE_MS
+#define PASSIVE_REPLY_GRACE_MS     5    // max wait for the reply following a passive master->device frame
+#endif
+#define PASSIVE_FRAME_TIMEOUT_MS 100    // passive frames arrive whole, a stall inside one means junk
+#define PASSIVE_REOPEN_SEC         5
+#define PASSIVE_SELECT_TIMEOUT_MS (SERIAL_READ_TIMEOUT_SEC * 1000)
+
+static int  _passive_fd = -1;
+static bool _last_src_passive = false;        // last packet handed to the caller came from the passive port
+static bool _passive_reply_pending = false;   // last passive packet was master->device, reply is due next
+static bool _passive_open_warned = false;
+static struct timespec _passive_next_open;    // CLOCK_MONOTONIC, zero = try straight away
+static int  _real_streak = 0;                 // consecutive real frames served while passive data was waiting
+static unsigned long _passive_packets = 0;    // packets delivered from the passive port, for the log
+
+// ms since t (CLOCK_MONOTONIC), a zeroed timespec counts as "long ago"
+static long mono_ms_since(const struct timespec *t)
+{
+  struct timespec now;
+  if (t->tv_sec == 0 && t->tv_nsec == 0)
+    return 1000000L;
+  clock_gettime(CLOCK_MONOTONIC, &now);
+  return (long)(now.tv_sec - t->tv_sec) * 1000L + (now.tv_nsec - t->tv_nsec) / 1000000L;
+}
+
+static void passive_close(void)
+{
+  if (_passive_fd >= 0) {
+    close(_passive_fd);
+    _passive_fd = -1;
+    LOG(RSSD_LOG, LOG_NOTICE, "Closed passive serial port\n");
+  }
+  _passive_reply_pending = false;
+  _last_src_passive = false;
+}
+
+static void passive_failed(void)
+{
+  passive_close();
+  clock_gettime(CLOCK_MONOTONIC, &_passive_next_open);
+  _passive_next_open.tv_sec += PASSIVE_REOPEN_SEC;
+}
+
+static void passive_maybe_open(void)
+{
+  const char *port = _aqconfig_.passive_serial_port;
+  struct termios tty;
+  int fd;
+
+  if (_passive_fd >= 0 || port == NULL || port[0] == '\0')
+    return;
+  if (mono_ms_since(&_passive_next_open) < 0)   // retry time still in the future
+    return;
+
+  fd = open(port, O_RDONLY | O_NOCTTY | O_NONBLOCK | O_CLOEXEC);
+  if (fd < 0) {
+    if (!_passive_open_warned) {
+      LOG(RSSD_LOG, LOG_WARNING, "Unable to open passive serial port %s: %s (will keep retrying)\n", port, strerror(errno));
+      _passive_open_warned = true;
+    }
+    clock_gettime(CLOCK_MONOTONIC, &_passive_next_open);
+    _passive_next_open.tv_sec += PASSIVE_REOPEN_SEC;
+    return;
+  }
+
+  // A pty/tty must be raw so nothing is translated.  A fifo or file is left alone.
+  if (isatty(fd) && tcgetattr(fd, &tty) == 0) {
+    cfmakeraw(&tty);
+    cfsetispeed(&tty, B9600);
+    cfsetospeed(&tty, B9600);
+    tty.c_cflag |= (CREAD | CLOCAL);
+    tty.c_cc[VMIN] = 0;
+    tty.c_cc[VTIME] = 0;
+    tcsetattr(fd, TCSANOW, &tty);
+    tcflush(fd, TCIFLUSH);
+  }
+
+  _passive_fd = fd;
+  _passive_open_warned = false;
+  LOG(RSSD_LOG, LOG_NOTICE, "Opened passive (read only) serial port %s\n", port);
+}
+
+static bool passive_packet_to_master(const unsigned char *p)
+{
+  if (getProtocolType(p) == PENTAIR)
+    return p[PEN_PKT_DEST] == PEN_DEV_MASTER;
+  return p[PKT_DEST] == DEV_MASTER;
+}
+
+// A passive poll addressed to an ID AqualinkD itself answers on would make it ack and consume its own queues.
+static bool passive_dest_is_ours(const unsigned char *p)
+{
+  if (getProtocolType(p) != JANDY || p[PKT_DEST] == DEV_MASTER)
+    return false;
+  return (p[PKT_DEST] == _aqconfig_.device_id ||
+          p[PKT_DEST] == _aqconfig_.rssa_device_id ||
+          p[PKT_DEST] == _aqconfig_.extended_device_id ||
+          p[PKT_DEST] == _aqconfig_.extended_device_id2);
+}
+
+/* Decide which port the next packet is read from.
+ * returns 1 = read from real or passive (*use_passive), 0 = nothing within the usual timeout, -1 = select error */
+static int passive_choose_source(int realfd, bool *use_passive)
+{
+  int remaining = PASSIVE_SELECT_TIMEOUT_MS;
+  *use_passive = false;
+
+  // The reply to the passive poll we just returned comes first, but never hold up a real frame for it.
+  if (_passive_reply_pending) {
+    fd_set rs;
+    struct timeval tv;
+    int r;
+    _passive_reply_pending = false;
+    FD_ZERO(&rs);
+    FD_SET(realfd, &rs);
+    FD_SET(_passive_fd, &rs);
+    tv.tv_sec = 0;
+    tv.tv_usec = PASSIVE_REPLY_GRACE_MS * 1000;
+    r = select((realfd > _passive_fd ? realfd : _passive_fd) + 1, &rs, NULL, NULL, &tv);
+    if (r > 0) {
+      if (FD_ISSET(_passive_fd, &rs)) {
+        *use_passive = true;
+        _real_streak = 0;
+      }
+      return 1;
+    }
+    if (r < 0 && errno != EINTR)
+      return -1;
+  }
+
+  for (;;) {
+    int maxfd = (realfd > _passive_fd ? realfd : _passive_fd);
+    fd_set rs;
+    struct timeval tv;
+    int r;
+
+    FD_ZERO(&rs);
+    FD_SET(realfd, &rs);
+    FD_SET(_passive_fd, &rs);
+    tv.tv_sec = remaining / 1000;
+    tv.tv_usec = (remaining % 1000) * 1000;
+    r = select(maxfd + 1, &rs, NULL, NULL, &tv);
+    if (r < 0) {
+      if (errno == EINTR)
+        continue;
+      return -1;
+    }
+    if (r == 0)
+      return 0;
+
+    {
+      bool real_rdy = FD_ISSET(realfd, &rs);
+      bool pass_rdy = FD_ISSET(_passive_fd, &rs);
+
+      // Only one side has data: take it.  Both: alternate, so neither can starve the other.
+      if (pass_rdy && (!real_rdy || _real_streak >= PASSIVE_REAL_STREAK)) {
+        *use_passive = true;
+        _real_streak = 0;
+      } else if (pass_rdy) {
+        _real_streak++;       // real served while passive waits
+      } else {
+        _real_streak = 0;     // nothing was waiting, nobody is owed anything
+      }
+#ifdef PASSIVE_TRACE
+      LOG(RSSD_LOG, LOG_DEBUG, "passive arbiter: real=%d passive=%d -> %s (streak %d)\n", real_rdy, pass_rdy, *use_passive ? "PASSIVE" : "real", _real_streak);
+#endif
+      return 1;
+    }
+  }
+}
+#endif // INJECT_PASSIVE_SERIAL_PORT
 
 void send_packet(int fd, unsigned char *packet, int length);
 //unsigned char getProtocolType(unsigned char* packet);
@@ -615,6 +810,9 @@ void _close_serial_port(int fd)
 // Can pass NULL for serialport
 void close_serial_port(int port)
 {
+#ifdef INJECT_PASSIVE_SERIAL_PORT
+  passive_close();
+#endif
   if (port >= 0) {
     _close_serial_port(port);
   } else {
@@ -800,6 +998,14 @@ void send_packet(int fd, unsigned char *packet, int length)
 
   struct timespec elapsed_time;
   struct timespec now;
+
+#ifdef INJECT_PASSIVE_SERIAL_PORT
+  if (_last_src_passive) {
+    // We are only decoding a frame that never touched the real bus, so nothing may be sent for it.
+    LOG(RSSD_LOG, LOG_DEBUG_SERIAL, "Packet came from passive port, serial write suppressed\n");
+    return;
+  }
+#endif
 
   if (_aqconfig_.frame_delay > 0) {
     struct timespec min_frame_wait_time;
@@ -1082,7 +1288,7 @@ LXi status | HEX: 0x10|0x02|0x00|0x0d|0x00|0x00|0x00|0x1f|0x10|0x03|
 */
 
 
-int get_packet(int fd, unsigned char* packet)
+static int get_packet_from(int fd, unsigned char* packet, bool from_passive)
 {
   unsigned char byte = 0x00;
   int bytesRead;
@@ -1103,6 +1309,12 @@ int get_packet(int fd, unsigned char* packet)
   struct timeval read_tv;
   read_tv.tv_sec = SERIAL_READ_TIMEOUT_SEC;  // 1-second timeout
   read_tv.tv_usec = 0;
+#ifdef INJECT_PASSIVE_SERIAL_PORT
+  if (from_passive) {
+    read_tv.tv_sec = 0;
+    read_tv.tv_usec = PASSIVE_FRAME_TIMEOUT_MS * 1000;
+  }
+#endif
 
   memset(packet, 0, AQ_MAXPKTLEN);
 
@@ -1125,6 +1337,18 @@ int get_packet(int fd, unsigned char* packet)
 
     bytesRead = read(fd, &byte, 1);
 
+#ifdef INJECT_PASSIVE_SERIAL_PORT
+    if (from_passive) {
+      if (bytesRead < 0 && errno == EINTR)
+        continue;
+      if (bytesRead == 0 || (bytesRead < 0 && errno != EAGAIN)) {
+        LOG(RSSD_LOG, LOG_WARNING, "Passive serial port read failed (%s)\n", bytesRead == 0 ? "closed" : strerror(errno));
+        passive_failed();
+        return 0;
+      }
+    }
+#endif
+
     if (bytesRead <= 0 && errno == EAGAIN ) { // We also get ENOTTY on some non FTDI adapters
       if (jandyPacketStarted == false && pentairPacketStarted == false && lastByteDLE == false) {
         return 0;
@@ -1143,7 +1367,7 @@ int get_packet(int fd, unsigned char* packet)
       }
     } else if (bytesRead == 1) {
       retry = 0;
-      if (_aqconfig_.log_raw_bytes)
+      if (_aqconfig_.log_raw_bytes && !from_passive)
         logPacketByte(&byte);
 
       if (lastByteDLE == true && byte == NUL)
@@ -1285,7 +1509,8 @@ int get_packet(int fd, unsigned char* packet)
   }
 
 
-  if (_aqconfig_.frame_delay > 0 || getLogLevel(RSTM_LOG) >= LOG_DEBUG) {
+  // Passive packets say nothing about real bus timing
+  if (!from_passive && (_aqconfig_.frame_delay > 0 || getLogLevel(RSTM_LOG) >= LOG_DEBUG)) {
     clock_gettime(CLOCK_REALTIME, &packet_end_time);
     if (getLogLevel(RSTM_LOG) >= LOG_DEBUG) {
       timespec_subtract(&packet_elapsed, &packet_end_time, &_last_serial_read_time);
@@ -1305,6 +1530,10 @@ int get_packet(int fd, unsigned char* packet)
   //clock_gettime(CLOCK_REALTIME, &_last_serial_read_time);
   //}
   //LOG(RSSD_LOG,LOG_DEBUG_SERIAL, "Serial read %d bytes\n",index);
+#ifdef INJECT_PASSIVE_SERIAL_PORT
+  if (from_passive)
+    LOG(RSSD_LOG, LOG_DEBUG_SERIAL, "Passive serial read %d bytes\n", index);
+#endif
   if (_aqconfig_.log_protocol_packets || getLogLevel(RSSD_LOG) >= LOG_DEBUG_SERIAL) {
     logPacketRead(packet, index);
   } else {
@@ -1314,24 +1543,72 @@ int get_packet(int fd, unsigned char* packet)
   return index;
 }
 
+int get_packet(int fd, unsigned char* packet)
+{
+#ifndef INJECT_PASSIVE_SERIAL_PORT
+  return get_packet_from(fd, packet, false);
+#else
+  static int warned_dest = -1;
+  int rc;
+
+  _last_src_passive = false;   // any send before the next packet is a real one
+  passive_maybe_open();
+
+  for (;;) {
+    bool use_passive;
+    int sel;
+
+    if (_passive_fd < 0 || fd < 0) {   // no passive source (or it just went away): behave exactly as before
+      return get_packet_from(fd, packet, false);
+    }
+
+    sel = passive_choose_source(fd, &use_passive);
+    if (sel < 0)
+      return AQSERR_READ;
+    if (sel == 0)
+      return 0;
+
+    if (!use_passive) {
+      return get_packet_from(fd, packet, false);
+    }
+
+    rc = get_packet_from(_passive_fd, packet, true);
+    if (rc <= 0)
+      continue;   // junk, bad checksum, stalled frame or port lost: never reported to the caller, look again
+
+    if (passive_dest_is_ours(packet)) {
+      if (warned_dest != packet[PKT_DEST]) {
+        LOG(RSSD_LOG, LOG_WARNING, "Passive source has packets for 0x%02hhx which AqualinkD answers on, ignoring them\n", packet[PKT_DEST]);
+        warned_dest = packet[PKT_DEST];
+      }
+      continue;
+    }
+
+    _passive_packets++;
+    if (_passive_packets == 1)
+      LOG(RSSD_LOG, LOG_NOTICE, "Passive serial port: first packet received\n");
+    else if ((_passive_packets % 5000) == 0)
+      LOG(RSSD_LOG, LOG_INFO, "Passive serial port: %lu packets received\n", _passive_packets);
+
+    _last_src_passive = true;
+    _passive_reply_pending = !passive_packet_to_master(packet);
+    return rc;
+  }
+#endif
+}
+
+/*  Function is not complete.  It needs the allbutton or pda passed to it,
+    then print either since there are conflicting keycodes. 
+    simply hacked it for the moment and removed UNKNOWN from default, as to not clutter
+    the allbutton output with garbage.
+  */
 const char* cmd_to_string(const unsigned char cmd)
 {
   switch (cmd) {
-    case KEY_PDA_UP:      return "UP";
-    case KEY_PDA_DOWN:    return "DOWN";
-    case KEY_PDA_BACK:    return "BACK";
-    case KEY_PDA_SELECT:  return "SELECT";
-    default:              return "UNKNOWN";
+    case KEY_PDA_UP:      return "UP ";
+    case KEY_PDA_DOWN:    return "DOWN ";
+    case KEY_PDA_BACK:    return "BACK ";
+    case KEY_PDA_SELECT:  return "SELECT ";
+    default:              return "";
   }
 }
-
-
-
-
-
-
-
-
-
-
-

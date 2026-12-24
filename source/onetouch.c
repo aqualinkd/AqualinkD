@@ -592,6 +592,7 @@ bool get_aquapureinfo_from_menu(struct aqualinkdata *aqdata, int menuLineIdx)
 
 bool get_RS16buttoninfo_from_menu(struct aqualinkdata *aqdata, int menuLineIdx)
 {
+#ifndef NO_RS16_ONET_UPDATE
   for (int i = aqdata->rs16_vbutton_start; i <= aqdata->rs16_vbutton_end; i++)
   {
     if (rsm_strcmp(_menu[menuLineIdx], aqdata->aqbuttons[i].label) == 0)
@@ -603,6 +604,7 @@ bool get_RS16buttoninfo_from_menu(struct aqualinkdata *aqdata, int menuLineIdx)
       return true;
     }
   }
+#endif
   return false;
 }
 
@@ -726,7 +728,7 @@ ot_menu_type get_onetouch_menu_type()
     return OTM_FREEZE_PROTECT;
   else if (rsm_strcmp(_menu[0],"Boost Pool") == 0)
     return OTM_BOOST;
-  else if (rsm_strcmp(_menu[0],"Set AQUAPURE") == 0)
+  else if (rsm_strcmp(_menu[0],"Set AQUAPURE") == 0 || rsm_strcmp(_menu[0],"Set AQUARITE") == 0)
     return OTM_SET_AQUAPURE;
   else if (rsm_strcmp(_menu[7],"REV") == 0) // NSF Need a better check.
     return OTM_VERSION;
@@ -756,6 +758,7 @@ void pump_update(struct aqualinkdata *aqdata, int updated) {
 
 
 void rs16led_update(struct aqualinkdata *aqdata, int updated) {
+#ifndef NO_RS16_ONET_UPDATE
   //LOG(ONET_LOG,LOG_INFO, "******* VLED check %d ******\n",updated);
   const int bitmask[4] = {1,2,4,8};
   static unsigned char updates = '\0';
@@ -776,6 +779,7 @@ void rs16led_update(struct aqualinkdata *aqdata, int updated) {
     updates |= bitmask[updated - aqdata->rs16_vbutton_start];
     //LOG(ONET_LOG,LOG_INFO, "******* Updated VLED status %d ******\n",updated);
   }
+#endif
 }
 
 bool new_menu(struct aqualinkdata *aqdata)

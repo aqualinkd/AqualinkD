@@ -31,6 +31,10 @@ bool processPacketFromHeatPump(unsigned char *packet_buffer, int packet_length, 
 bool processPacketToJandyLight(unsigned char *packet_buffer, int packet_length, struct aqualinkdata *aqdata);
 bool processPacketFromJandyLight(unsigned char *packet_buffer, int packet_length, struct aqualinkdata *aqdata, const unsigned char previous_packet_to);
 
+bool processPacketToRemotePowerCenter(unsigned char *packet_buffer, int packet_length, struct aqualinkdata *aqdata);
+bool processPacketFromRemotePowerCenter(unsigned char *packet_buffer, int packet_length, struct aqualinkdata *aqdata, const unsigned char previous_packet_to);
+
+
 const char *get_swg_status_msg(struct aqualinkdata *aqdata);
 
 aqledstate get_swg_led_state(struct aqualinkdata *aqdata);

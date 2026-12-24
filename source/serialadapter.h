@@ -98,8 +98,8 @@ DeviceID - Byte 7 = Should match request.
 #define RS_SA_CLEANR    0x10    
 #define RS_SA_POOLHT    0x11  
 #define RS_SA_POOLHT2   0x12  
-#define RS_SA_SOLHT     0x14  
 #define RS_SA_SPAHT     0x13 
+#define RS_SA_SOLHT     0x14  
 #define RS_SA_AUX1      0x15    
 #define RS_SA_AUX2      0x16   
 #define RS_SA_AUX3      0x17    
@@ -107,6 +107,8 @@ DeviceID - Byte 7 = Should match request.
 #define RS_SA_AUX5      0x19 
 #define RS_SA_AUX6      0x1a
 #define RS_SA_AUX7      0x1b
+
+// Aux B1-8
 #define RS_SA_AUX8      0x1c
 #define RS_SA_AUX9      0x1d
 #define RS_SA_AUX10     0x1e
@@ -116,4 +118,36 @@ DeviceID - Byte 7 = Should match request.
 #define RS_SA_AUX14     0x22
 #define RS_SA_AUX15     0x23
 
+// Aux C1-8
+#define RS_SA_AUX16     0x24
+#define RS_SA_AUX17     0x25
+#define RS_SA_AUX18     0x26
+#define RS_SA_AUX19     0x27
+#define RS_SA_AUX20     0x28
+#define RS_SA_AUX21     0x29
+#define RS_SA_AUX22     0x2a
+#define RS_SA_AUX23     0x2b
+
+// Aux D1-8
+#define RS_SA_AUX24     0x2c
+#define RS_SA_AUX25     0x2d
+#define RS_SA_AUX26     0x2e
+#define RS_SA_AUX27     0x2f
+#define RS_SA_AUX28     0x30
+#define RS_SA_AUX29     0x31
+#define RS_SA_AUX30     0x32
+#define RS_SA_AUX31     0x33
+
 #endif // SERIALADAPTER_H_
+
+
+/*
+
+RS12
+
+
+
+
+
+
+*/

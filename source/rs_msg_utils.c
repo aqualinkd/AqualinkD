@@ -22,6 +22,9 @@
 #include <ctype.h>
 #include <regex.h>
 #include <limits.h>
+#include <stdbool.h>
+#include <stddef.h>
+
 
 #include "utils.h"
 #include "rs_msg_utils.h"
@@ -210,6 +213,53 @@ int rsm_countascii(const char *src)
 
   return i;
 }
+
+
+
+
+/**************
+ * Need to replace most functions with this, as in incorporates all the nuances from other 
+ * compare functions used for label comparison in this file, but is faster.
+ */
+
+#define RS_LABEL_FIELD  16   /* max 15 chars + NUL */
+
+/* ' ', \t, \n, \v, \f, \r */
+#define RS_IS_WS(c)  ((c) == ' ' || (unsigned char)((c) - 9) <= 4)
+
+bool rsm_label_compare(const char *rs_label, const char *label)
+{
+    const unsigned char *a   = (const unsigned char *)rs_label;
+    const unsigned char *end = a + RS_LABEL_FIELD;
+    const unsigned char *b   = (const unsigned char *)label;
+
+    /* trim leading whitespace (NUL isn't WS, so this stops there too) */
+    while (a < end && RS_IS_WS(*a)) a++;
+
+    for (; *b; a++, b++) {
+        if (a == end)                 /* field exhausted, no NUL present */
+            return false;
+
+        unsigned char ca = *a;
+        unsigned char cb = *b;
+
+        if (ca != cb) {
+            /* ASCII letters differ only by bit 0x20 */
+            if ((ca ^ cb) != 0x20)
+                return false;
+            if ((unsigned char)((ca | 0x20) - 'a') > 25)
+                return false;
+        }
+        /* NUL in rs_label mismatches any non-NUL cb, so that returns false */
+    }
+
+    /* label exhausted: only trailing whitespace may remain, then NUL or end of field */
+    while (a < end && RS_IS_WS(*a)) a++;
+    return a == end || *a == '\0';
+}
+
+
+
 /*
   Can probably replace this with rsm_strncasestr in all code.
 */
@@ -279,6 +329,92 @@ char *rsm_strncasestr(const char *haystack, const char *needle, size_t slen)
 	return ((char *)haystack);
 }
 
+// Same as above, but also search for a number after the string match, and return that number.
+
+bool rsm_strncasehasint(const char *haystack, const char *needle_txt, const unsigned int needle_int, size_t slen)
+{
+    if (!haystack || slen == 0)
+        return false;
+
+    const char *end = haystack + slen;
+    const char *start = haystack;
+
+    // If a label was supplied, find its first case-insensitive match.
+    if (needle_txt != NULL && needle_txt[0] != '\0')
+    {
+        size_t needle_len = strlen(needle_txt);
+
+        if (needle_len > slen)
+            return false;
+
+        bool found = false;
+
+        for (size_t i = 0; i <= slen - needle_len; i++)
+        {
+            size_t j = 0;
+
+            while (j < needle_len &&
+                   tolower((unsigned char)haystack[i + j]) ==
+                   tolower((unsigned char)needle_txt[j]))
+            {
+                j++;
+            }
+
+            if (j == needle_len)
+            {
+                start = haystack + i + needle_len;
+                found = true;
+                break;
+            }
+        }
+
+        if (!found)
+            return false;
+    }
+
+    // Find and parse unsigned integers within the buffer.
+    for (const char *p = start; p < end; p++)
+    {
+        if (!isdigit((unsigned char)*p))
+            continue;
+
+        // Only start at the beginning of a digit sequence.
+        if (p > start && isdigit((unsigned char)p[-1]))
+            continue;
+
+        unsigned int value = 0;
+
+        while (p < end && isdigit((unsigned char)*p))
+        {
+            unsigned int digit = (unsigned int)(*p - '0');
+
+            // Reject values that overflow unsigned int.
+            if (value > (UINT_MAX - digit) / 10u)
+            {
+                // Skip the remainder of this number.
+                while (p < end && isdigit((unsigned char)*p))
+                    p++;
+
+                break;
+            }
+
+            value = value * 10u + digit;
+            p++;
+        }
+
+        // p now points at the first character after the number.
+        if (value == needle_int)
+            return true;
+
+        if (needle_txt != NULL && needle_txt[0] != '\0')
+            return false;
+
+        // Continue searching for the next number.
+        p--;
+    }
+
+    return false;
+}
 // Check s2 exists in s1
 int rsm_strcmp(const char *haystack, const char *needle)
 {

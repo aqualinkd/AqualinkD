@@ -13,15 +13,17 @@
 #include "aq_serial.h"
 #include "color_lights.h"
 #include "devices_jandy.h"
-
+#include "rs_msg_utils.h"
 
 
 bool waitForButtonState(struct aqualinkdata *aqdata, aqkey* button, aqledstate state, int numMessageReceived);
-bool waitForMessage(struct aqualinkdata *aqdata, char* message, int numMessageReceived);
-bool waitForEitherMessage(struct aqualinkdata *aqdata, char* message1, char* message2, int numMessageReceived);
+bool waitForMessage(struct aqualinkdata *aqdata, const char* message, int numMessageReceived);
+bool waitForEitherMessage(struct aqualinkdata *aqdata, const char* message1, const char* message2, int numMessageReceived);
+bool waitForNumericMessage(struct aqualinkdata *aqdata, const char* text, const unsigned int number, int numMessageReceived);
 
-bool select_sub_menu_item(struct aqualinkdata *aqdata, char* item_string);
-bool select_menu_item(struct aqualinkdata *aqdata, char* item_string);
+bool select_sub_menu_item(struct aqualinkdata *aqdata, const char* item_string);
+bool select_menu_item(struct aqualinkdata *aqdata, const char* item_string);
+bool select_menu_item_noerror(struct aqualinkdata *aqdata, const char* item_string);
 
 void cancel_menu();
 
@@ -157,55 +159,64 @@ void allbutton_command_sent(unsigned char cmd)
 }
 
 
-
-bool setAqualinkNumericField_new(struct aqualinkdata *aqdata, char *value_label, int value, int increment);
+bool setAqualinkNumericFieldEx(struct aqualinkdata *aqdata, char *value_label, int value, int increment, bool no_enter);
 bool setAqualinkNumericField(struct aqualinkdata *aqdata, char *value_label, int value)
 {
-  return setAqualinkNumericField_new(aqdata, value_label, value, 1);
+  return setAqualinkNumericFieldEx(aqdata, value_label, value, 1, false);
 }
-bool setAqualinkNumericField_new(struct aqualinkdata *aqdata, char *value_label, int value, int increment)
+
+bool setAqualinkNumericFieldEx(struct aqualinkdata *aqdata, char *value_label, int value, int increment, bool no_enter)
 {
   LOG(ALLB_LOG, LOG_DEBUG,"Setting menu item '%s' to %d\n",value_label, value);
   //char leading[10];  // description of the field (POOL, SPA, FRZ)
   int current_val=-1;        // integer value of the current set point
+  int search_val=-1;
   //char trailing[10];      // the degrees and scale
   char searchBuf[20];
-    
+  bool found=false;
+
   sprintf(searchBuf, "^%s", value_label);
   int val_len = strlen(value_label);
   int i=0;
   do 
   {
-    if (waitForMessage(aqdata, searchBuf, 4) != true) {
+    if (search_val == -1) {
+      found = waitForMessage(aqdata, searchBuf, 4);
+    } else {
+      found = waitForNumericMessage(aqdata, value_label, search_val, 4);
+    }
+
+    if (found != true) {
       LOG(ALLB_LOG, LOG_WARNING, "AQ_Programmer Could not set numeric input '%s', not found\n",value_label);
       cancel_menu();
       return false;
     }
-//LOG(ALLB_LOG, LOG_DEBUG,"WAITING for kick value=%d\n",current_val);     
-    //sscanf(aqdata->last_message, "%s %d%s", leading, &current_val, trailing);
-    //sscanf(aqdata->last_message, "%*[^0123456789]%d", &current_val);
+
     sscanf(&aqdata->last_message[val_len], "%*[^0123456789]%d", &current_val);
     LOG(ALLB_LOG, LOG_DEBUG, "%s set to %d, looking for %d\n",value_label,current_val,value);
     
     if(value > current_val) {
       // Increment the field.
-      sprintf(searchBuf, "%s %d", value_label, current_val+increment);
+      //sprintf(searchBuf, "%s %d", value_label, current_val+increment);
+      search_val = current_val+increment;
       send_cmd(KEY_RIGHT);
     }
     else if(value < current_val) {
       // Decrement the field.
-      sprintf(searchBuf, "%s %d", value_label, current_val-increment);
+      //sprintf(searchBuf, "%s %d", value_label, current_val-increment);
+      search_val = current_val-increment;
       send_cmd(KEY_LEFT);
     }
     else {
       // Just send ENTER. We are at the right value.
-      sprintf(searchBuf, "%s %d", value_label, current_val);
-      send_cmd(KEY_ENTER);
+      //sprintf(searchBuf, "%s %d", value_label, current_val);
+      if (!no_enter) {send_cmd(KEY_ENTER);}
     }
 
     if (i++ >= 100) {
       LOG(ALLB_LOG, LOG_WARNING, "AQ_Programmer Could not set numeric input '%s', to '%d'\n",value_label,value);
-      send_cmd(KEY_ENTER);
+      //send_cmd(KEY_ENTER);
+      if (!no_enter) {send_cmd(KEY_ENTER);}
       break;
     }
   } while(value != current_val); 
@@ -272,6 +283,36 @@ void *threadded_send_cmd( void *ptr )
 }
 */
 
+
+typedef enum { SWG_M_BOOST_UNKNOWN = 0, SWG_M_BOOST, SWG_M_SUPERCHLORINATE } swg_boost_menu_t;
+
+// Returns true if a menu was selected; remembers which one worked.
+static bool select_chlorinator_boost_menu(struct aqualinkdata *aqdata)
+{
+  static swg_boost_menu_t s_swg_boost_menu = SWG_M_BOOST_UNKNOWN;   // detected on first successful run
+  const bool can_be_superchlor = (aqdata->panel_rev[0] < 'L');
+
+  switch (s_swg_boost_menu) {
+    case SWG_M_BOOST:
+      return select_menu_item(aqdata, "BOOST POOL");
+
+    case SWG_M_SUPERCHLORINATE:
+      return select_menu_item(aqdata, "SUPERCHLORINATE");
+
+    default:  // SWG_BOOST_UNKNOWN: probe once
+      if (select_menu_item_noerror(aqdata, "BOOST POOL")) {
+        s_swg_boost_menu = SWG_M_BOOST;
+        return true;
+      }
+      if (can_be_superchlor && select_menu_item_noerror(aqdata, "SUPERCHLORINATE")) {
+        s_swg_boost_menu = SWG_M_SUPERCHLORINATE;
+        return true;
+      }
+      s_swg_boost_menu = SWG_M_BOOST_UNKNOWN;   // optional: re-detect next run
+      return false;
+  }
+}
+
 void *set_allbutton_boost( void *ptr )
 {
   struct programmingThreadCtrl *threadCtrl;
@@ -306,9 +347,17 @@ STOP BOOST POOL
   int val = atoi((char*)threadCtrl->thread_args);
 #endif
 
+  // stop/start Messages when BOOT is the term are below.
+  //const char *start_msg = "TO START BOOST POOL";
+  //const char *stop_msg = "TO STOP BOOST POOL";
+  // stop/start Messages when SUPERCHLORINATE are unknown, so just look for START/STOP in message.
+  const char *start_msg = "START";
+  const char *stop_msg = "STOP";
+
   LOG(ALLB_LOG, LOG_DEBUG, "programming BOOST to %s\n", val==true?"On":"Off");
 
-  if ( select_menu_item(aqdata, "BOOST POOL") != true ) {
+  //if ( select_menu_item(aqdata, "BOOST POOL") != true ) {
+  if ( select_chlorinator_boost_menu(aqdata) != true ) {
     LOG(ALLB_LOG, LOG_WARNING, "Could not select BOOST POOL menu\n");
     cancel_menu();
     cleanAndTerminateThread(threadCtrl);
@@ -316,7 +365,7 @@ STOP BOOST POOL
   }
 
   if (val==true) {
-    waitForMessage(threadCtrl->aqdata, "TO START BOOST POOL", 5);
+    waitForMessage(threadCtrl->aqdata, start_msg, 5);
     send_cmd(KEY_ENTER);
     longwaitfor_queue2empty();
   } else {
@@ -324,8 +373,8 @@ STOP BOOST POOL
     int i=0;
     while( i++ < wait_messages) 
     {
-      waitForMessage(aqdata, "STOP BOOST POOL", 1);
-      if (stristr(aqdata->last_message, "STOP BOOST POOL") != NULL) {
+      waitForMessage(aqdata, stop_msg, 1);
+      if (stristr(aqdata->last_message, stop_msg) != NULL) {
         // This is a really bad hack, message sequence is out for boost for some reason, so as soon as we see stop message, force enter key.
         //_allb_pgm_command = KEY_ENTER;
         send_cmd(KEY_ENTER);
@@ -335,7 +384,7 @@ STOP BOOST POOL
       } else {
         LOG(ALLB_LOG, LOG_DEBUG, "Find item in Menu: loop %d of %d looking for 'STOP BOOST POOL' received message '%s'\n",i,wait_messages,aqdata->last_message);
         delay(200);
-        if (stristr(aqdata->last_message, "STOP BOOST POOL") != NULL) {
+        if (stristr(aqdata->last_message, stop_msg) != NULL) {
           //_allb_pgm_command = KEY_ENTER;
           send_cmd(KEY_ENTER);
           LOG(ALLB_LOG, LOG_DEBUG, "**** FOUND STOP BOOST POOL ****\n");
@@ -375,6 +424,35 @@ STOP BOOST POOL
 }
 
 
+typedef enum { SWG_UNKNOWN = 0, SWG_AQUAPURE, SWG_AQUARITE } swg_menu_t;
+
+// Returns true if a menu was selected; remembers which one worked.
+static int select_chlorinator_menu(struct aqualinkdata *aqdata)
+{
+  static swg_menu_t s_swg_menu = SWG_UNKNOWN;   // detected on first successful run
+  //const bool can_be_aquarite = (aqdata->panel_rev[0] < 'L');
+
+  switch (s_swg_menu) {
+    case SWG_AQUAPURE:
+      return select_menu_item(aqdata, "SET AQUAPURE")==true?SWG_AQUAPURE:SWG_UNKNOWN;
+
+    case SWG_AQUARITE:
+      return select_menu_item(aqdata, "SET AQUARITE")==true?SWG_AQUARITE:SWG_UNKNOWN;
+
+    default:  // SWG_UNKNOWN: probe once
+      if (select_menu_item_noerror(aqdata, "SET AQUAPURE")) {
+        s_swg_menu = SWG_AQUAPURE;
+        return SWG_AQUAPURE;
+      }
+      if (select_menu_item_noerror(aqdata, "SET AQUARITE")) {
+        s_swg_menu = SWG_AQUARITE;
+        return SWG_AQUARITE;
+      }
+      s_swg_menu = SWG_UNKNOWN;   // optional: re-detect next run
+      return SWG_UNKNOWN;
+  }
+}
+
 void *set_allbutton_SWG( void *ptr )
 {
   struct programmingThreadCtrl *threadCtrl;
@@ -393,33 +471,46 @@ void *set_allbutton_SWG( void *ptr )
 
   //LOG(ALLB_LOG, LOG_NOTICE, "programming SWG percent to %d\n", val);
 
-  if ( select_menu_item(aqdata, "SET AQUAPURE") != true ) {
-    LOG(ALLB_LOG, LOG_WARNING, "Could not select SET AQUAPURE menu\n");
-    LOG(ALLB_LOG, LOG_ERR, "%s failed\n", ptypeName( aqdata->active_thread.ptype ) );
+  // On revisions I to K (prior to L) can also see "SET AquaRite" in menu
+  int swg_type = select_chlorinator_menu(aqdata);
+
+  if (swg_type == SWG_UNKNOWN) {
+    LOG(ALLB_LOG, LOG_WARNING, "Could not select SET AQUAPURE/AQUARITE menu\n");
+    LOG(ALLB_LOG, LOG_ERR, "%s failed\n", ptypeName(aqdata->active_thread.ptype));
+    //_s_swg_menu = SWG_UNKNOWN;   // optional: re-detect next run
     cancel_menu();
     cleanAndTerminateThread(threadCtrl);
     return ptr;
   }
 
+
   // If spa is on, set SWG for spa, if not set SWG for pool
-  if (aqdata->aqbuttons[SPA_INDEX].led->state != OFF) {
-    if (select_sub_menu_item(aqdata, "SET SPA SP") != true) {
-      LOG(ALLB_LOG, LOG_WARNING, "Could not select SWG setpoint menu for SPA\n");
-      LOG(ALLB_LOG, LOG_ERR, "%s failed\n", ptypeName( aqdata->active_thread.ptype ) );
-      cancel_menu();
-      cleanAndTerminateThread(threadCtrl);
-      return ptr;
-    }
-    setAqualinkNumericField_new(aqdata, "SPA SP", val, 5);
+  if (doesPanelSupport(aqdata, RSP_SUP_SWG_PS) == RSP_NOT_SUPPORTED){
+    // confirmed panel L is incrment of 5, not 1 as documentation mentions 
+    setAqualinkNumericFieldEx(aqdata, (swg_type==SWG_AQUAPURE?"AQUAPURE":"AQUARITE"), val, 5, false); // Could be Aquarite or Aquapure. Also increment or 1 not 5
+  } else if ( isSINGLE_DEV_PANEL ) {
+    setAqualinkNumericFieldEx(aqdata, (swg_type==SWG_AQUAPURE?"AQUAPURE":"AQUARITE"), val, 5, false); // Could be Aquarite or Aquapure. Also increment 5
   } else {
-    if (select_sub_menu_item(aqdata, "SET POOL SP") != true) {
-      LOG(ALLB_LOG, LOG_WARNING, "Could not select SWG setpoint menu\n");
-      LOG(ALLB_LOG, LOG_ERR, "%s failed\n", ptypeName( aqdata->active_thread.ptype ) );
-      cancel_menu();
-      cleanAndTerminateThread(threadCtrl);
-      return ptr;
+    if (aqdata->aqbuttons[SPA_INDEX].led->state != OFF) {
+      if (select_sub_menu_item(aqdata, "SET SPA SP") != true) {
+        LOG(ALLB_LOG, LOG_WARNING, "Could not select SWG setpoint menu for SPA\n");
+        LOG(ALLB_LOG, LOG_ERR, "%s failed\n", ptypeName(aqdata->active_thread.ptype));
+        cancel_menu();
+        cleanAndTerminateThread(threadCtrl);
+        return ptr;
+      }
+      setAqualinkNumericFieldEx(aqdata, "SPA SP", val, 5, false);
+    } else {
+      if (select_sub_menu_item(aqdata, "SET POOL SP") != true)
+      {
+        LOG(ALLB_LOG, LOG_WARNING, "Could not select SWG setpoint menu\n");
+        LOG(ALLB_LOG, LOG_ERR, "%s failed\n", ptypeName(aqdata->active_thread.ptype));
+        cancel_menu();
+        cleanAndTerminateThread(threadCtrl);
+        return ptr;
+      }
+      setAqualinkNumericFieldEx(aqdata, "POOL SP", val, 5, false);
     }
-    setAqualinkNumericField_new(aqdata, "POOL SP", val, 5);
   }
 
   // Let everyone know we set SWG, if it failed we will update on next message, unless it's 0.
@@ -433,7 +524,7 @@ void *set_allbutton_SWG( void *ptr )
     return ptr;
   }
 
-  setAqualinkNumericField_new(aqdata, "POOL SP", val, 5);
+  setAqualinkNumericFieldEx(aqdata, "POOL SP", val, 5, false);
 */
   // usually miss this message, not sure why, but wait anyway to make sure programming has ended
   // NSF have see the below message RS Message :-
@@ -1115,36 +1206,82 @@ void *set_allbutton_freeze_heater_temps( void *ptr )
   return ptr;
 }
 
+/*
+* Set the SET TIME menu's HOUR field.  select_sub_menu_item() is not safe here: it decides
+* whether to press anything from the last message received, which coming out of the DAY field
+* is still the DAY line.  So it presses RIGHT before it has seen the hour, then matches the
+* "HOUR n xM" the panel had already queued and accepts an hour too far.  Instead wait for the
+* value each keypress should produce, as setAqualinkNumericField() does.
+*/
+
+static void hour_menu_string(char *out, size_t size, int hour24)
+{
+  if (hour24 == 0)       snprintf(out, size, "HOUR 12 AM");
+  else if (hour24 < 12)  snprintf(out, size, "HOUR %d AM", hour24);
+  else if (hour24 == 12) snprintf(out, size, "HOUR 12 PM");
+  else                   snprintf(out, size, "HOUR %d PM", hour24 - 12);
+}
+
+static bool parse_hour_menu(const char *msg, int *hour24)
+{
+  char *p = stristr(msg, "HOUR");
+  char mer[4];
+  int h12;
+
+  if (p == NULL || sscanf(p, "%*s %d %3s", &h12, mer) != 2 || h12 < 1 || h12 > 12)
+    return false;
+  if (mer[0] == 'A' || mer[0] == 'a')
+    *hour24 = (h12 == 12) ? 0 : h12;
+  else if (mer[0] == 'P' || mer[0] == 'p')
+    *hour24 = (h12 == 12) ? 12 : h12 + 12;
+  else
+    return false;
+  return true;
+}
+
+static bool setAqualinkHourField(struct aqualinkdata *aqdata, int hour24)
+{
+  char expect[20];
+  int cur, i;
+
+  if (waitForMessage(aqdata, "HOUR", 4) != true)    // get off the stale DAY line first
+    return false;
+
+  for (i = 0; i <= 24; i++) {
+    if (! parse_hour_menu(aqdata->last_message, &cur))
+      return false;
+    if (cur == hour24) {
+      send_cmd(KEY_ENTER);
+      waitForMessage(aqdata, NULL, 1);
+      return true;
+    }
+    hour_menu_string(expect, sizeof(expect), (cur + 1) % 24);   // RIGHT steps forward and wraps
+    send_cmd(KEY_RIGHT);
+    waitfor_queue2empty();
+    if (waitForMessage(aqdata, expect, 4) != true)
+      return false;
+  }
+  return false;
+}
+
+
+
 void *set_allbutton_time( void *ptr )
 {
   struct programmingThreadCtrl *threadCtrl;
   threadCtrl = (struct programmingThreadCtrl *) ptr;
   struct aqualinkdata *aqdata = threadCtrl->aqdata;
-  
+
   waitForSingleThreadOrTerminate(threadCtrl, AQ_SET_TIME);
   //LOG(ALLB_LOG, LOG_NOTICE, "Setting time on aqualink\n");
 
-  time_t now = time(0);   // get time now
-  struct tm *result = localtime(&now);
-  char hour[20];
+#ifdef NEW_AQ_PROGRAMMER
+  bool accurate_slow = threadCtrl->pArgs.value;
+#else
+  bool accurate_slow = false;
+#endif
 
-  // Add 10 seconds to time since this can take a while to program.
-  // 10 to 20 seconds whould be right, but since there are no seconds we can set, add 30 seconds to get close to minute.
-  // Should probably set this to program the next minute then wait before hitting the final enter command.
-  result->tm_sec += 30;
-  mktime(result);
-  
-  if (result->tm_hour == 0)
-    sprintf(hour, "HOUR 12 AM");
-  else if (result->tm_hour <= 11)
-    sprintf(hour, "HOUR %d AM", result->tm_hour); // Need to fix compiler warning on new GCC, but %2d or %.2d does NOT give correct string
-  else if (result->tm_hour == 12)
-    sprintf(hour, "HOUR 12 PM");
-  else // Must be 13 or more
-    sprintf(hour, "HOUR %d PM", result->tm_hour - 12);
-  
-
-  LOG(ALLB_LOG, LOG_DEBUG, "Setting time to %d/%d/%d %d:%d\n", result->tm_mon + 1, result->tm_mday, result->tm_year + 1900, result->tm_hour + 1, result->tm_min);
+  LOG(ALLB_LOG, LOG_DEBUG, "Setting time\n");
 
   if ( select_menu_item(aqdata, "SET TIME") != true ) {
     LOG(ALLB_LOG, LOG_WARNING, "Could not select SET TIME menu\n");
@@ -1153,18 +1290,69 @@ void *set_allbutton_time( void *ptr )
     cleanAndTerminateThread(threadCtrl);
     return ptr;
   }
-  
-  setAqualinkNumericField(aqdata, "YEAR", result->tm_year + 1900);
-  setAqualinkNumericField(aqdata, "MONTH", result->tm_mon + 1);
-  setAqualinkNumericField(aqdata, "DAY", result->tm_mday);
+
+  // Calculate the time as late as possible, after the slow menu selection.
+  time_t now = time(0);
+  time_t target;
+
+  if (accurate_slow) {
+    target = now - (now % 60) + 60;  // Next full minute
+  } else {
+    target = now + 10;               // Allow for normal programming time
+  }
+
+  struct tm result;
+  localtime_r(&target, &result);     // Thread safe
+
+  LOG(ALLB_LOG, LOG_DEBUG, "Setting time to %d/%d/%d %d:%02d\n", result.tm_mon + 1, result.tm_mday, result.tm_year + 1900, result.tm_hour, result.tm_min);
+
+  setAqualinkNumericField(aqdata, "YEAR", result.tm_year + 1900);
+  setAqualinkNumericField(aqdata, "MONTH", result.tm_mon + 1);
+  setAqualinkNumericField(aqdata, "DAY", result.tm_mday);
   //setAqualinkNumericFieldExtra(aqdata, "HOUR", 11, "PM");
-  select_sub_menu_item(aqdata, hour); // This will keep looping until it finds the right message
-  setAqualinkNumericField(aqdata, "MINUTE", result->tm_min);
-  
+  if (setAqualinkHourField(aqdata, result.tm_hour) != true) {
+    LOG(ALLB_LOG, LOG_ERR, "Could not set panel hour to %d (24h), abandoning panel time set\n", result.tm_hour);
+    cancel_menu();
+    cleanAndTerminateThread(threadCtrl);
+    return ptr;
+  }
+
+  if (accurate_slow) {
+    // Enter the minute, but don't accept it yet
+    setAqualinkNumericFieldEx(aqdata, "MINUTE", result.tm_min, 1, true);
+
+    int wait_secs = (int)(target - time(0));
+    // Missed it, so step the panel forward one minute (not past the hour)
+    if (wait_secs < 0 && wait_secs > -60 && result.tm_min < 59) {
+      send_cmd(KEY_RIGHT);
+      result.tm_min++;
+      target += 60;
+      wait_secs = (int)(target - time(0));
+      LOG(ALLB_LOG, LOG_NOTICE, "Missed target minute, moving to %d:%02d\n", result.tm_hour, result.tm_min);
+    }
+
+    if (wait_secs < 0) {
+      LOG(ALLB_LOG, LOG_WARNING, "Missed target minute by %d sec, setting time now\n", -wait_secs);
+    } else {
+      LOG(ALLB_LOG, LOG_NOTICE, "Waiting for target minute before finalizing time setting (%d sec)\n", wait_secs);
+    }
+
+    // Wait for the target. The 60s check stops a long wait if the system clock is stepped back.
+    while (time(0) < target && target - time(0) <= 60) {
+      usleep(100000);  // 100ms
+    }
+    
+    if (wait_secs > 0) {LOG(ALLB_LOG, LOG_NOTICE, "Finalizing time setting fully synchronized\n", wait_secs);}
+    
+    send_cmd(KEY_ENTER);
+  } else {
+    setAqualinkNumericField(aqdata, "MINUTE", result.tm_min);
+  }
+
   send_cmd(KEY_ENTER);
 
   cleanAndTerminateThread(threadCtrl);
-  
+
   // just stop compiler error, ptr is not valid as it's just been freed
   return ptr;
 }
@@ -1455,14 +1643,14 @@ void cancel_menu()
 * added functionality, if start of string is ^ use that as must start with in comparison
 */
 
-bool waitForEitherMessage(struct aqualinkdata *aqdata, char* message1, char* message2, int numMessageReceived)
+bool waitForEitherMessage(struct aqualinkdata *aqdata, const char* message1, const char* message2, int numMessageReceived)
 {
   //LOG(ALLB_LOG, LOG_DEBUG, "waitForMessage %s %d %d\n",message,numMessageReceived,cmd);
   waitfor_queue2empty();  // MAke sure the last command was sent
   int i=0;
   pthread_mutex_lock(&aqdata->active_thread.thread_mutex);
-  char* msgS1 = "";
-  char* msgS2 = "";
+  const char* msgS1 = "";
+  const char* msgS2 = "";
   char* ptr = NULL;
   
   
@@ -1523,7 +1711,7 @@ bool waitForEitherMessage(struct aqualinkdata *aqdata, char* message1, char* mes
 
 
 
-bool waitForMessage(struct aqualinkdata *aqdata, char* message, int numMessageReceived)
+bool waitForMessage(struct aqualinkdata *aqdata, const char* message, int numMessageReceived)
 {
   LOG(ALLB_LOG, LOG_DEBUG, "waitForMessage %s %d\n",message,numMessageReceived);
   // NSF Need to come back to this, as it stops on test enviornment but not real panel, so must be speed related.
@@ -1531,7 +1719,7 @@ bool waitForMessage(struct aqualinkdata *aqdata, char* message, int numMessageRe
 
   int i=0;
   pthread_mutex_lock(&aqdata->active_thread.thread_mutex);
-  char* msgS;
+  const char* msgS;
   char* ptr = NULL;
   
   if (message != NULL) {
@@ -1580,7 +1768,85 @@ bool waitForMessage(struct aqualinkdata *aqdata, char* message, int numMessageRe
   return true;
 }
 
-bool select_menu_item(struct aqualinkdata *aqdata, char* item_string)
+
+bool waitForNumericMessage(struct aqualinkdata *aqdata, const char* text, const unsigned int number, int numMessageReceived)
+{
+  LOG(ALLB_LOG, LOG_DEBUG, "waitForMessage %s %d\n",text,numMessageReceived);
+  // NSF Need to come back to this, as it stops on test enviornment but not real panel, so must be speed related.
+  //waitfor_queue2empty();  // MAke sure the last command was sent
+
+  int i=0;
+  pthread_mutex_lock(&aqdata->active_thread.thread_mutex);
+  const char* msgS = NULL;
+  bool found=false;
+  
+  if (text != NULL) {
+    if (text[0] == '^')
+      msgS = &text[1];
+    else
+      msgS = text;
+  }
+  
+  while( ++i <= numMessageReceived)
+  {
+    LOG(ALLB_LOG, LOG_DEBUG, "loop %d of %d looking for '%s .* %d', last message received '%s'\n",i,numMessageReceived,(text==NULL?"":text),number,aqdata->last_message);
+   
+    if (rsm_strncasehasint(aqdata->last_message, msgS, number, AQ_MSGLEN)) {
+      found=true;
+      break;
+    }
+    
+    pthread_cond_wait(&aqdata->active_thread.thread_cond, &aqdata->active_thread.thread_mutex);
+  }
+  
+  pthread_mutex_unlock(&aqdata->active_thread.thread_mutex);
+  
+  if (!found) {
+    //LOG(ALLB_LOG, LOG_ERR, "Could not select MENU of Aqualink control panel\n");
+    LOG(ALLB_LOG, LOG_DEBUG, "did not find '%s .* %d'\n",text,number);
+    return false;
+  } else {
+    LOG(ALLB_LOG, LOG_DEBUG, "found message '%s .* %d' in '%s'\n",text,number,aqdata->last_message);
+  }
+
+  return true;
+}
+
+//bool select_sub_menu_item(char* item_string, struct aqualinkdata *aqdata)
+bool _select_sub_menu_item(struct aqualinkdata *aqdata, const char* item_string, bool supress_err)
+{
+  int wait_messages = 28;
+  int i=0;
+ 
+  waitfor_queue2empty();
+
+  while( (stristr(aqdata->last_message, item_string) == NULL) && ( i++ < wait_messages) )
+  {
+    LOG(ALLB_LOG, LOG_DEBUG, "Find item in Menu: loop %d of %d looking for '%s' received message '%s'\n",i,wait_messages,item_string,aqdata->last_message);
+    send_cmd(KEY_RIGHT);
+    waitfor_queue2empty(); // ADDED BACK MAY 2023 setting time warked better
+    //waitForMessage(aqdata, NULL, 1);
+    waitForMessage(aqdata, item_string, 1);
+  }
+
+  if (stristr(aqdata->last_message, item_string) == NULL) {
+    if (!supress_err) {
+      LOG(ALLB_LOG, LOG_ERR, "Could not find menu item '%s'\n",item_string);
+    }
+    return false;
+  }
+  
+  LOG(ALLB_LOG, LOG_DEBUG, "Find item in Menu: loop %d of %d FOUND menu item '%s', sending ENTER command\n",i,wait_messages, item_string);
+  // Enter the mode specified by the argument.
+  
+  send_cmd(KEY_ENTER);
+  waitForMessage(aqdata, NULL, 1);
+  
+  return true;
+ 
+}
+
+bool _select_menu_item(struct aqualinkdata *aqdata, const char* item_string, bool supress_err)
 {
   char* expectedMsg = "PRESS ENTER* TO SELECT";
   //char* expectedMsg = "PROGRAM";
@@ -1602,69 +1868,18 @@ bool select_menu_item(struct aqualinkdata *aqdata, char* item_string)
   //send_cmd(KEY_ENTER, aqdata);
   //waitForMessage(aqdata, NULL, 1);
   
-  return select_sub_menu_item(aqdata, item_string);
+  return _select_sub_menu_item(aqdata, item_string, supress_err);
 }
-/*
-bool select_menu_item(struct aqualinkdata *aqdata, char* item_string)
-{
-  char* expectedMsg = "PRESS ENTER* TO SELECT";
-  int wait_messages = 6;
-  //int i=0;
 
-  // Select the MENU and wait to get the RS8 respond.
-  send_cmd(KEY_MENU, aqdata);
- 
-  if (waitForMessage(aqdata, expectedMsg, wait_messages) == false)
-    return false;
 
-  send_cmd(KEY_ENTER, aqdata);
-  waitForMessage(aqdata, NULL, 1);
-  
-  // Blindly wait for next message
-  //sendCmdWaitForReturn(aqdata, KEY_ENTER);
-  // Can't determin the first response 
-  //delay(500);
-  
-  return select_sub_menu_item(aqdata, item_string);
+bool select_sub_menu_item(struct aqualinkdata *aqdata, const char* item_string){
+  return _select_sub_menu_item(aqdata, item_string, false);
 }
-*/
-
-//bool select_sub_menu_item(char* item_string, struct aqualinkdata *aqdata)
-bool select_sub_menu_item(struct aqualinkdata *aqdata, char* item_string)
-{
-  int wait_messages = 28;
-  int i=0;
- 
-  waitfor_queue2empty();
-
-  while( (stristr(aqdata->last_message, item_string) == NULL) && ( i++ < wait_messages) )
-  {
-    LOG(ALLB_LOG, LOG_DEBUG, "Find item in Menu: loop %d of %d looking for '%s' received message '%s'\n",i,wait_messages,item_string,aqdata->last_message);
-    send_cmd(KEY_RIGHT);
-    waitfor_queue2empty(); // ADDED BACK MAY 2023 setting time warked better
-    //waitForMessage(aqdata, NULL, 1);
-    waitForMessage(aqdata, item_string, 1);
-  }
-
-  if (stristr(aqdata->last_message, item_string) == NULL) {
-    LOG(ALLB_LOG, LOG_ERR, "Could not find menu item '%s'\n",item_string);
-    return false;
-  }
-  
-  LOG(ALLB_LOG, LOG_DEBUG, "Find item in Menu: loop %d of %d FOUND menu item '%s', sending ENTER command\n",i,wait_messages, item_string);
-  // Enter the mode specified by the argument.
-  
-  
-  send_cmd(KEY_ENTER);
-  
- 
-  waitForMessage(aqdata, NULL, 1);
-  
-  
-   //sendCmdWaitForReturn(aqdata, KEY_ENTER);
-  
-  return true;
- 
+bool select_menu_item(struct aqualinkdata *aqdata, const char* item_string){
+  return _select_menu_item(aqdata, item_string, false);
+}
+bool select_menu_item_noerror(struct aqualinkdata *aqdata, const char* item_string){
+  return _select_menu_item(aqdata, item_string, true);
 }
 
 // NSF Need to test this, then use it for the color change mode. 

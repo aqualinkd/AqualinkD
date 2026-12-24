@@ -41,13 +41,62 @@ void programDeviceLightRGB(struct aqualinkdata *aqdata, int packed_rgb, int devi
 
 
 void printPanelSupport(struct aqualinkdata *aqdata);
-uint16_t setPanelSupport(struct aqualinkdata *aqdata);
-uint16_t getPanelBitmaskFromName(const char *str);
+uint32_t setPanelSupport(struct aqualinkdata *aqdata);
+uint32_t getPanelBitmaskFromName(const char *str);
 
 
 void removePanelRSserialAdapterInterface();
 void removePanelOneTouchInterface();
 void removePanelIAQTouchInterface();
+
+/*
+static const jandy_model_t _jandy_models[] = {
+    { 6520, "RS-8 Combo",  0 },
+    { 6521, "RS-6 Combo",  0 },
+    { 6522, "RS-4 Combo",  0 },
+    { 6523, "RS-8 Only",   0 },
+    { 6524, "RS-6 Only",   0 },
+    { 6525, "RS-4 Only",   0 },
+    { 6526, "RS-6/2 Dual", 1 },
+    { 6536, "PD8 Combo",   0 },
+    { 6537, "PD8 Only",    0 },
+    { 7201, "RS-12 Combo", 0 },
+    { 7202, "RS-16 Combo", 0 },
+    { 7214, "RS-12 Only",  0 },
+    { 7215, "RS-16 Only",  0 },
+    { 7216, "RS-2/10 Dual",1 },
+    { 7217, "RS-2/14 Dual",1 },
+};
+*/
+const char *jandy_model_name(uint16_t model_num) {
+    switch (model_num) {
+        case 6520: return "RS-8 Combo";
+        case 6521: return "RS-6 Combo";
+        case 6522: return "RS-4 Combo";
+        case 6523: return "RS-8 Only";
+        case 6524: return "RS-6 Only";
+        case 6525: return "RS-4 Only";
+        case 6526: return "RS-6/2 Dual";
+        case 6536: return "PD8 Combo";
+        case 6537: return "PD8 Only";
+        case 7201: return "RS-12 Combo";
+        case 7202: return "RS-16 Combo";
+        case 7214: return "RS-12 Only";
+        case 7215: return "RS-16 Only";
+        case 7216: return "RS-2/10 Dual";
+        case 7217: return "RS-2/14 Dual";
+        // The below are made up for the sake of completeness, as they are not officially documented.
+        // They are the 16 or 14 equiv + 24 or 32 (#circuits) + 1000
+        case 8226:return "RS-24 Combo";
+        case 8239:return "RS-24 Only";
+        case 8241:return "RS-2/24 Dual";
+        case 8234:return "RS-32 Combo";
+        case 8247:return "RS-32 Only";
+        case 8249:return "RS-2/32 Dual";
+
+        default:   return NULL;   /* or "Unknown" */
+    }
+}
 
 char *name2label(char *str)
 {
@@ -140,6 +189,18 @@ const char* find_rev_chars(const char *str, int length, int *out_len) {
     return NULL;  // Pattern not found
 }
 
+/*
+const jandy_model_t *jandy_find_model(uint16_t model_num) {
+    size_t count = sizeof(_jandy_models) / sizeof(_jandy_models[0]);
+    for (size_t i = 0; i < count; i++) {
+        if (_jandy_models[i].model_id == model_num) {
+            return &_jandy_models[i];
+        }
+    }
+    return NULL;
+}
+*/
+
 void checkPanelConfig(struct aqualinkdata *aqdata) {
 
   // Check panel rev for common errors.
@@ -228,17 +289,25 @@ pull board CPU, revision & panel string from strings like
  PDA-P4 Only
 */
 
-
+static inline bool isPanelRevKnown(const struct aqualinkdata *aqdata) {
+  return aqdata->panel_rev[0] != '\0';
+}
 
 uint8_t setPanelInformationFromPanelMsg(struct aqualinkdata *aqdata, const char *input, uint8_t type, emulation_type source) {
     //const char *rev_pos = NULL;
     char *rev_pos = NULL;
     uint8_t rtn = 0;
-//printf("Calculate panel from %s\n",input);
     //const char *rev_pos = strstr(input, "REV");  // Find the position of "REV"
     const char *sp;
     int length = 0;
     
+    if ( isPanelRevKnown(aqdata) ) {
+      // Check config, if it was set their, display warning if it doesn't match what the panel is reporting.
+      if ( _aqconfig_.force_panel_rev == true ) {
+        LOG(PANL_LOG, LOG_WARNING, "Config option '%s' was set to '%s', please delete line from config. The real value `%s` is being ignored\n", CFG_N_force_panel_rev, aqdata->panel_rev,input);
+      }
+    }
+
     LOG(PANL_LOG, LOG_DEBUG, "Decoding string '%s'\n",input);
 
     if (isMASK_SET(type, PANEL_REV)) {
@@ -257,7 +326,7 @@ uint8_t setPanelInformationFromPanelMsg(struct aqualinkdata *aqdata, const char 
           if (length>0 && sp != NULL) {
             strncpy(aqdata->panel_rev, sp, length);
             aqdata->panel_rev[length] = '\0';
-            setMASK(rtn, PANEL_REV);
+            SET_MASK(rtn, PANEL_REV);
             LOG(PANL_LOG, LOG_NOTICE, "Panel REV %s from %s\n",aqdata->panel_rev,getJandyDeviceName(source));
             setPanelSupport(aqdata);
             printPanelSupport(aqdata);
@@ -299,7 +368,7 @@ uint8_t setPanelInformationFromPanelMsg(struct aqualinkdata *aqdata, const char 
     }
 
     if (isMASK_SET(type, PANEL_STRING)) {
-      if (aqdata->panel_string[0] == '\0') {
+      if (aqdata->panel_string[0] == '\0' || isMASK_SET(type, PANEL_STRING_FORCE)) {
       // Find first RS or PD letters
         sp = NULL;
         length = strlen(input);
@@ -330,11 +399,14 @@ uint8_t setPanelInformationFromPanelMsg(struct aqualinkdata *aqdata, const char 
             setPanelByName(aqdata, aqdata->panel_string);
           } else {
             // Should check panel.
-            uint16_t panelMask = getPanelBitmaskFromName(aqdata->panel_string);
+            uint32_t panelMask = getPanelBitmaskFromName(aqdata->panel_string);
             
             if ( (panelMask & PANEL_COMPARISON_MASK) != (_aqconfig_.paneltype_mask & PANEL_COMPARISON_MASK) ) {
               //printf("******** Config mismatch = %s vs %s\n",aqdata->panel_string, getPanelString());
-              LOG(PANL_LOG, LOG_ERR, "Panel type mismatch, Panel returned = '%s', AqualinkD Config = '%s'\n",aqdata->panel_string, getPanelString());
+              // Supress error on RS 24 & 32
+              if (PANEL_SIZE() <= 14) { // RS24 & 32 or 2/14 is the largest panel listed in formware. So if configured for larger, ignore.
+                LOG(PANL_LOG, LOG_ERR, "Panel type mismatch, Panel returned = '%s', AqualinkD Config = '%s'\n",aqdata->panel_string, getPanelString());
+              }
               //PRINT_SET_BITS(panelMask);
               //PRINT_SET_BITS(_aqconfig_.paneltype_mask);
             } else {/*
@@ -389,106 +461,159 @@ uint16_t setPDAPanelSupport(struct aqualinkdata *aqdata)
   return aqdata->panel_support_options;
 }
 
-uint16_t setPanelSupport(struct aqualinkdata *aqdata)
+uint32_t setPanelSupport(struct aqualinkdata *aqdata)
 {
+  aqdata->panel_support_options = 0;
 
-  if (! isalpha(aqdata->panel_rev[0])) {
-    if (isPDA_PANEL) {
+  if (!isalpha(aqdata->panel_rev[0]))
+  {
+    if (isPDA_PANEL)
+    {
       return setPDAPanelSupport(aqdata);
-    } else {
-      LOG(PANL_LOG,LOG_WARNING, "Panel revision is not understood '%s', please report this issue\n", aqdata->panel_rev);
+    }
+    else
+    {
+      LOG(PANL_LOG, LOG_WARNING, "Panel revision is not understood '%s', please report this issue\n", aqdata->panel_rev);
     }
   }
 
-    // Rev >= F Dimmer.  But need serial protocol so set to I
-    // Rev >= H (Think this was first RS485)
-    // Rev >= HH - (some panels support serial adapter, some don't)
-    // Rev >= I Serial Adapter.
-    // Rev >= I One Touch protocol
-    // Rev >= L JandyColors Smart Light Control
-    // Rev >= L PC Dock / (Support stopped around REV Y)
-    // Rev >= M AquaPalm (PDA) - even in MMM this was not usefull
-    // Rev >= MMM = 12V JandyColor Lights (also light dimmer)
-    // Rev >= N Hayward ColorLogic LED Light
-    // Rev >= N VersaTemp heatpump & chiller
-    // Rev >= O Variable Speed Pump
-    // Rev >- O One Touch (VSP) has different wat to display info vs REV T (Between REV O & T not sure when exact changed )
-    // Rev >= O.1 == Jandy WaterColors LED ( 9 colors )
-    // Rev >= O.2 ==
-    // Rev >= P ChemLink (Chem feeder / replaced with TrueDose )
-    // Rev >= Q Aqualink Touch protocol
-    // Rev >= R iAqualink (wifi adapter) protocol
-    // Rev >= S
-    // Rev >= T.0.1 == limited color light
-    // Rev >= T.2 == more color lights
-    // Rev >= U
-    // Rev >= V
-    // Rev >= W pump label (not number)
-    // Rev >= W iAqualink 3.0 (I think.  ie can set VSP rpm / SWG / Chill setpoint over the protocol )
-    // Rev >= X
-    // Rev >= Xg
-    // Rev >= Y TruSense Water Chemistry Analyzer
-    // Rev >= Yg Virtual Device called Label Auxiliraries
+  // Rev >= F Dimmer.  But need serial protocol so set to I
+  // Rev >= H (Think this was first RS485)
+  // Rev >= HH - (some panels support serial adapter, some don't)
+  // Rev >= I Serial Adapter.
+  // Rev >= I One Touch protocol
+  // Rev >= L JandyColors Smart Light Control
+  // Rev >= L PC Dock / (Support stopped around REV Y)
+  // Rev >= L SWG control for both Pool & Spa (not just one)
+  // Rev >= M AquaPalm (PDA) - even in MMM this was not usefull
+  // Rev >= MMM = 12V JandyColor Lights (also light dimmer)
+  // Rev >= N Hayward ColorLogic LED Light
+  // Rev >= N VersaTemp heatpump & chiller
+  // Rev >= O Variable Speed Pump
+  // Rev >- O One Touch (VSP) has different wat to display info vs REV T (Between REV O & T not sure when exact changed )
+  // Rev >= O.1 == Jandy WaterColors LED ( 9 colors )
+  // Rev >= O.2 ==
+  // Rev >= P ChemLink (Chem feeder / replaced with TrueDose )
+  // Rev >= Q Aqualink Touch protocol
+  // Rev >= R iAqualink (wifi adapter) protocol
+  // Rev >= S
+  // Rev >= T.0.1 == limited color light
+  // Rev >= T.2 == more color lights
+  // Rev >= U
+  // Rev >= V
+  // Rev >= W pump label (not number)
+  // Rev >= W iAqualink 3.0 (I think.  ie can set VSP rpm / SWG / Chill setpoint over the protocol )
+  // Rev >= X
+  // Rev >= Xg
+  // Rev >= Y TruSense Water Chemistry Analyzer
+  // Rev >= Yg Virtual Device called Label Auxiliraries
 
-/*
-    if (aqdata->panel_rev[0] >= 79) // O in ascii
-      aqdata->panel_support_options |= RSP_SUP_VSP;
-*/
-    if (aqdata->panel_rev[0] >= 73){ // I in ascii
-      aqdata->panel_support_options |= RSP_SUP_ONET;
-      aqdata->panel_support_options |= RSP_SUP_RSSA;
-      aqdata->panel_support_options |= RSP_SUP_SWG;
-    }
+  const char rev = aqdata->panel_rev[0];
+  const char rev2 = aqdata->panel_rev[1];
 
-    if (aqdata->panel_rev[0] >= 73) // I in ascii, dimmer came out in F, but we use the serial adapter to set, so use that as support
-      aqdata->panel_support_options |= RSP_SUP_DLIT;
+  if (rev >= 'I')
+  {
+    aqdata->panel_support_options |= RSP_SUP_ONET;
+    aqdata->panel_support_options |= RSP_SUP_RSSA;
+    aqdata->panel_support_options |= RSP_SUP_SWG;
+  }
 
-    if (aqdata->panel_rev[0] >= 76) {// L in ascii
-      aqdata->panel_support_options |= RSP_SUP_CLIT;
-      aqdata->panel_support_options |= RSP_SUP_PCDOC;
-    }
+  if (rev >= 'I') // dimmer came out in F, but we use the serial adapter to set, so use that as support
+    aqdata->panel_support_options |= RSP_SUP_DLIT;
 
-    if (aqdata->panel_rev[0] >= 78) // N in ascii
-      aqdata->panel_support_options |= RSP_SUP_HPCHIL;
+  if (rev >= 'L')
+  {
+    aqdata->panel_support_options |= RSP_SUP_CLIT;
+    aqdata->panel_support_options |= RSP_SUP_PCDOC;
+  }
 
-    if (aqdata->panel_rev[0] >= 79) // O in ascii
-      aqdata->panel_support_options |= RSP_SUP_VSP;
+  if (rev >= 'M')
+  {
+    aqdata->panel_support_options |= RSP_SUP_SWG_PS;
+    aqdata->panel_support_options |= RSP_SUP_PALM;
+  }
 
-    if (aqdata->panel_rev[0] == 79) // O.  VERY SEPCIFIC onetouch uses diferent menu for VSP.
-      aqdata->panel_support_options |= RSP_SUP_ONET_EARLY;
+  if (rev >= 'N')
+    aqdata->panel_support_options |= RSP_SUP_HPCHIL;
 
-    if (aqdata->panel_rev[0] >= 80) // P in ascii
-      aqdata->panel_support_options |= RSP_SUP_CHEM;
+  if (rev >= 'O')
+    aqdata->panel_support_options |= RSP_SUP_VSP;
 
-    if (aqdata->panel_rev[0] >= 81) // Q in ascii
-      aqdata->panel_support_options |= RSP_SUP_AQLT;
+  if (rev == 'O') // VERY SPECIFIC: OneTouch uses a different menu for VSP.
+    aqdata->panel_support_options |= RSP_SUP_ONET_EARLY;
 
-    if (aqdata->panel_rev[0] >= 82) // R in ascii
-      aqdata->panel_support_options |= RSP_SUP_IAQL;
+  if (rev >= 'P')
+    aqdata->panel_support_options |= RSP_SUP_CHEM;
 
-    if (aqdata->panel_rev[0] >= 84) // T in ascii
-      aqdata->panel_support_options |= RSP_SUP_CLIT_RSSA;
+  if (rev >= 'Q')
+    aqdata->panel_support_options |= RSP_SUP_AQLT;
 
-    if (aqdata->panel_rev[0] >= 87) {// W in ascii
-      aqdata->panel_support_options |= RSP_SUP_PLAB;
-      aqdata->panel_support_options |= RSP_SUP_IAQL3;
-    }
-    
-    if (aqdata->panel_rev[0] > 89 || ( aqdata->panel_rev[0] == 89 && aqdata->panel_rev[1] >= 103)) { // Y=89, g=103
-      aqdata->panel_support_options |= RSP_SUP_VBTN;
-      aqdata->panel_support_options |= RSP_SUP_TSCHEM;
-      aqdata->panel_support_options &= ~RSP_SUP_PCDOC;
-    }
+  if (rev >= 'R')
+    aqdata->panel_support_options |= RSP_SUP_IAQL;
 
-    //if (REV[0] > 84 || (REV[0] == 84 && REV[1] == 64 && REV[2] >= 50) ) // T in ascii (or T and . and 2 )
-    //  supported |= RSP_SUP_CLIT4;
+  if (rev >= 'T')
+    aqdata->panel_support_options |= RSP_SUP_CLIT_RSSA;
+
+  if (rev >= 'W')
+  {
+    aqdata->panel_support_options |= RSP_SUP_PLAB;
+    aqdata->panel_support_options |= RSP_SUP_IAQL3;
+  }
+
+  if (rev > 'Y' || (rev == 'Y' && rev2 >= 'g'))
+  { // Y.g or later
+    aqdata->panel_support_options |= RSP_SUP_VBTN;
+    aqdata->panel_support_options |= RSP_SUP_TSCHEM;
+    aqdata->panel_support_options &= ~RSP_SUP_PCDOC;
+  }
+
+  // if (REV[0] > 84 || (REV[0] == 84 && REV[1] == 64 && REV[2] >= 50) ) // T in ascii (or T and . and 2 )
+  //   supported |= RSP_SUP_CLIT4;
     
   //}
 
   return aqdata->panel_support_options;
 }
 
+static const struct { uint32_t mask; const char *name; } s_rsp_sup_names[] = {
+  { RSP_SUP_ONET,       "One Touch" },
+  { RSP_SUP_AQLT,       "Aqualink Touch" },
+  { RSP_SUP_ONET_EARLY, "One Touch (Early)" },
+  { RSP_SUP_PALM,       "Aquapalm" },
+  { RSP_SUP_IAQL,       "iAqualink 1.0/2.0" },
+  { RSP_SUP_IAQL3,      "iAqualink 3.0" },
+  { RSP_SUP_RSSA,       "RS Serial Adapter" },
+  { RSP_SUP_VSP,        "Variable Speed Pumps" },
+  { RSP_SUP_CHEM,       "Chemical feeder" },
+  { RSP_SUP_TSCHEM,     "True Sense Chemical Reader" },
+  { RSP_SUP_SWG,        "Salt Water Generator" },
+  { RSP_SUP_CLIT,       "Color Lights" },
+  { RSP_SUP_DLIT,       "Dimmable Lights" },
+  { RSP_SUP_VBTN,       "Virtual Button" },
+  { RSP_SUP_PLAB,       "Variable Speed Pump (By Label & extended ID)" },
+  { RSP_SUP_HPCHIL,     "Heat Pump / Chiller" },
+  { RSP_SUP_PCDOC,      "PC Dock" },
+  { RSP_SUP_CLIT_RSSA,  "Color Lights over Serial Adapter" },
+  { RSP_SUP_SWG_PS,     "SWG setpoints for both pool and spa" },
+};
 
+void printPanelSupport(struct aqualinkdata *aqdata) {
+  for (size_t i = 0; i < sizeof(s_rsp_sup_names) / sizeof(s_rsp_sup_names[0]); i++) {
+    if (isMASK_SET(aqdata->panel_support_options, s_rsp_sup_names[i].mask))
+      LOG(PANL_LOG, LOG_DEBUG, "Panel supports: %s\n", s_rsp_sup_names[i].name);
+  }
+}
+
+
+panel_support_t doesPanelSupport(const struct aqualinkdata *aqdata, uint32_t mask)
+{
+  if (aqdata->panel_support_options == 0) {
+    return RSP_UNKNOWN;
+  }
+  return (aqdata->panel_support_options & mask) == mask ? RSP_SUPPORTED : RSP_NOT_SUPPORTED;
+}
+
+/*
 void printPanelSupport(struct aqualinkdata *aqdata) {
   if (isMASK_SET(aqdata->panel_support_options, RSP_SUP_ONET )) {
     LOG(PANL_LOG,LOG_DEBUG, "Panel supports: One Touch\n");
@@ -539,7 +664,7 @@ void printPanelSupport(struct aqualinkdata *aqdata) {
     LOG(PANL_LOG,LOG_DEBUG, "Panel supports: PC Dock\n");
   }
 }
-
+*/
 
 
 
@@ -582,14 +707,22 @@ int pSizeFromMask(uint16_t mask) {
     return 6;
   else if ((mask & RSP_8) == RSP_8)
     return 8;
-  else if ((mask & RSP_12) == RSP_12)
-    return 10;
   else if ((mask & RSP_10) == RSP_10)
+    return 10;
+  else if ((mask & RSP_12) == RSP_12)
     return 12;
   else if ((mask & RSP_14) == RSP_14)
     return 14;
   else if ((mask & RSP_16) == RSP_16)
     return 16;
+  else if ((mask & RSP_22) == RSP_22)
+    return 22;
+  else if ((mask & RSP_24) == RSP_24)
+    return 24;
+  else if ((mask & RSP_30) == RSP_30)
+    return 30;
+  else if ((mask & RSP_32) == RSP_32)
+    return 32;
   
   LOG(PANL_LOG,LOG_ERR, "Internal error, panel size not set, using 8\n");
   return 8;
@@ -597,47 +730,8 @@ int pSizeFromMask(uint16_t mask) {
 
 int PANEL_SIZE() {
   return pSizeFromMask(_aqconfig_.paneltype_mask);
-  /*
-  if ((_aqconfig_.paneltype_mask & RSP_4) == RSP_4)
-    return 4;
-  else if ((_aqconfig_.paneltype_mask & RSP_6) == RSP_6)
-    return 6;
-  else if ((_aqconfig_.paneltype_mask & RSP_8) == RSP_8)
-    return 8;
-  else if ((_aqconfig_.paneltype_mask & RSP_12) == RSP_12)
-    return 10;
-  else if ((_aqconfig_.paneltype_mask & RSP_10) == RSP_10)
-    return 12;
-  else if ((_aqconfig_.paneltype_mask & RSP_14) == RSP_14)
-    return 14;
-  else if ((_aqconfig_.paneltype_mask & RSP_16) == RSP_16)
-    return 16;
-  
-  LOG(PANL_LOG,LOG_ERR, "Internal error, panel size not set, using 8\n");
-  return 8;
-  */
 }
-//bool setPanel(const char *str);
-/*
-void panneltest() {
-setPanel("RS-16 Combo");
-setPanel("PD-8 Only");
-setPanel("PD-8 Combo");
-setPanel("RS-2/14 Dual");
-setPanel("RS-2/10 Dual");
-setPanel("RS-16 Only");
-setPanel("RS-12 Only");
-setPanel("RS-16 Combo");
-setPanel("RS-12 Combo");
-setPanel("RS-2/6 Dual");
-setPanel("RS-4 Only");
-setPanel("RS-6 Only");
-setPanel("RS-8 Only");
-setPanel("RS-4 Combo");
-setPanel("RS-6 Combo");
-setPanel("RS-8 Combo");
-}
-*/
+
 
 char _panelString[60];
 char _panelStringShort[60];
@@ -705,6 +799,18 @@ int setSizeMask(int size)
     case 16:
       _aqconfig_.paneltype_mask |= RSP_16;
     break;
+    case 24:
+      _aqconfig_.paneltype_mask |= RSP_24;
+    break;
+    case 22:
+      _aqconfig_.paneltype_mask |= RSP_22;
+    break;
+    case 30:
+      _aqconfig_.paneltype_mask |= RSP_30;
+    break;
+    case 32:
+      _aqconfig_.paneltype_mask |= RSP_32;
+    break;
     default:
       LOG(PANL_LOG,LOG_ERR, "Didn't understand panel size, '%d' setting to size to 8\n",size);
       _aqconfig_.paneltype_mask |= RSP_8;
@@ -742,6 +848,7 @@ void setPanel(struct aqualinkdata *aqdata, bool rs, int size, bool combo, bool d
     _aqconfig_.paneltype_mask |= RSP_SINGLE;
 
   if (dual) { // Dual are combo
+    combo = true;
     _aqconfig_.paneltype_mask |= RSP_DUAL_EQPT;
     _aqconfig_.paneltype_mask |= RSP_COMBO;
     _aqconfig_.paneltype_mask &= ~RSP_SINGLE;
@@ -752,7 +859,7 @@ void setPanel(struct aqualinkdata *aqdata, bool rs, int size, bool combo, bool d
   setPanelString();
 }
 
-uint16_t getPanelBitmaskFromName(const char *str)
+uint32_t getPanelBitmaskFromName(const char *str)
 {
   uint16_t paneltype_mask = 0;
   int i;
@@ -804,6 +911,18 @@ uint16_t getPanelBitmaskFromName(const char *str)
     break;
     case 16:
       paneltype_mask |= RSP_16;
+    break;
+    case 22:
+      paneltype_mask |= RSP_22;
+    break;
+    case 24:
+      paneltype_mask |= RSP_24;
+    break;
+    case 30:
+      paneltype_mask |= RSP_30;
+    break;
+    case 32:
+      paneltype_mask |= RSP_32;
     break;
     default:
       LOG(PANL_LOG,LOG_ERR, "Didn't understand panel size, '%d' setting to size to 8\n",size);
@@ -1117,6 +1236,9 @@ void initPanelButtons(struct aqualinkdata *aqdata, bool rs, int size, bool combo
   }
 
   if (size >= 12) {// NSF This could be 10
+    
+    //SET_MASK(aqdata->remote_panels, RMT_PWRCTR_0A); // Master panel is remote panel at first ID 
+
     // AUX4 to AUX7 use different LED index & button key codes on RS12 & 16, so reset them
     aqdata->aqbuttons[index-4].led = &aqdata->aqualinkleds[2-1]; // Change
     aqdata->aqbuttons[index-4].code = KEY_RS16_AUX4;
@@ -1164,9 +1286,14 @@ void initPanelButtons(struct aqualinkdata *aqdata, bool rs, int size, bool combo
     index++;
   }
 
+  int led_index = 20; // 20 is max of LED's mapped (index starts at 0), so 20 is good.
+                      // LED's at this point are not mapped by the RS protocol, so we can add them normally.
+
+//printf("***** RS16 start = %d led=%d\n", index,led_index);
+
   if (size >= 14) { // Actually RS 16 panel, but also 2/14 dual panel.
-    aqdata->aqbuttons[index].led = &aqdata->aqualinkleds[21-1];  // doesn't actually exist
-    aqdata->aqbuttons[index].led->state = OFF;  // Since there is no LED in data, set to off and allow messages to turn it on
+    aqdata->aqbuttons[index].led = &aqdata->aqualinkleds[led_index++];  // #index doesn't actually exist in RS protocol definition. so use direct index starting at 20
+    aqdata->aqbuttons[index].led->state = LED_S_UNKNOWN;  // Since there is no LED in data, set to off and allow messages to turn it on
     aqdata->aqbuttons[index].label = name2label(BTN_AUXB5);
     aqdata->aqbuttons[index].name = BTN_AUXB5;
     aqdata->aqbuttons[index].code = KEY_AUXB5;
@@ -1174,8 +1301,8 @@ void initPanelButtons(struct aqualinkdata *aqdata, bool rs, int size, bool combo
     aqdata->aqbuttons[index].rssd_code = RS_SA_AUX12;
     index++;
  
-    aqdata->aqbuttons[index].led = &aqdata->aqualinkleds[22-1];  // doesn't actually exist
-    aqdata->aqbuttons[index].led->state = OFF; // Since there is no LED in data, set to off and allow messages to turn it on
+    aqdata->aqbuttons[index].led = &aqdata->aqualinkleds[led_index++];  // #index doesn't actually exist in RS protocol definition. so use direct index starting at 20
+    aqdata->aqbuttons[index].led->state = LED_S_UNKNOWN; // Since there is no LED in data, set to off and allow messages to turn it on
     aqdata->aqbuttons[index].label = name2label(BTN_AUXB6);
     aqdata->aqbuttons[index].name = BTN_AUXB6;
     aqdata->aqbuttons[index].code = KEY_AUXB6;
@@ -1183,16 +1310,16 @@ void initPanelButtons(struct aqualinkdata *aqdata, bool rs, int size, bool combo
     aqdata->aqbuttons[index].rssd_code = RS_SA_AUX13;
     index++;
   
-    aqdata->aqbuttons[index].led = &aqdata->aqualinkleds[23-1];  // doesn't actually exist
-    aqdata->aqbuttons[index].led->state = OFF; // Since there is no LED in data, set to off and allow messages to turn it on
+    aqdata->aqbuttons[index].led = &aqdata->aqualinkleds[led_index++];  // #index doesn't actually exist in RS protocol definition. so use direct index starting at 20
+    aqdata->aqbuttons[index].led->state = LED_S_UNKNOWN; // Since there is no LED in data, set to off and allow messages to turn it on
     aqdata->aqbuttons[index].label = name2label(BTN_AUXB7);
     aqdata->aqbuttons[index].name = BTN_AUXB7;
     aqdata->aqbuttons[index].code = KEY_AUXB7;
     aqdata->aqbuttons[index].rssd_code = RS_SA_AUX14;
    index++;
 
-    aqdata->aqbuttons[index].led = &aqdata->aqualinkleds[24-1]; // doesn't actually exist
-    aqdata->aqbuttons[index].led->state = OFF; // Since there is no LED in data, set to off and allow messages to turn it on
+    aqdata->aqbuttons[index].led = &aqdata->aqualinkleds[led_index++]; // #index doesn't actually exist in RS protocol definition. so use direct index starting at 20
+    aqdata->aqbuttons[index].led->state = LED_S_UNKNOWN; // Since there is no LED in data, set to off and allow messages to turn it on
     aqdata->aqbuttons[index].label = name2label(BTN_AUXB8);
     aqdata->aqbuttons[index].name = BTN_AUXB8;
     aqdata->aqbuttons[index].code = KEY_AUXB8;
@@ -1200,6 +1327,155 @@ void initPanelButtons(struct aqualinkdata *aqdata, bool rs, int size, bool combo
     aqdata->aqbuttons[index].rssd_code = RS_SA_AUX15;
     index++;
   }
+//printf("***** RS24 start = %d led=%d\n", index,led_index);
+
+  if (size >= 22) { // Actually RS 24 panel,
+    aqdata->aqbuttons[index].led = &aqdata->aqualinkleds[led_index++];  
+    aqdata->aqbuttons[index].led->state = LED_S_UNKNOWN;  // Since there is no LED in data, set to off and allow messages to turn it on
+    aqdata->aqbuttons[index].label = name2label(BTN_AUXC1);
+    aqdata->aqbuttons[index].name = BTN_AUXC1;
+    aqdata->aqbuttons[index].code = KEY_AUXC1;
+    aqdata->aqbuttons[index].special_mask = 0;
+    aqdata->aqbuttons[index].rssd_code = RS_SA_AUX16;
+    index++;
+ 
+    aqdata->aqbuttons[index].led = &aqdata->aqualinkleds[led_index++];  
+    aqdata->aqbuttons[index].led->state = LED_S_UNKNOWN; // Since there is no LED in data, set to off and allow messages to turn it on
+    aqdata->aqbuttons[index].label = name2label(BTN_AUXC2);
+    aqdata->aqbuttons[index].name = BTN_AUXC2;
+    aqdata->aqbuttons[index].code = KEY_AUXC2;
+    aqdata->aqbuttons[index].special_mask = 0;
+    aqdata->aqbuttons[index].rssd_code = RS_SA_AUX17;
+    index++;
+  
+    aqdata->aqbuttons[index].led = &aqdata->aqualinkleds[led_index++];  
+    aqdata->aqbuttons[index].led->state = LED_S_UNKNOWN; // Since there is no LED in data, set to off and allow messages to turn it on
+    aqdata->aqbuttons[index].label = name2label(BTN_AUXC3);
+    aqdata->aqbuttons[index].name = BTN_AUXC3;
+    aqdata->aqbuttons[index].code = KEY_AUXC3;
+    aqdata->aqbuttons[index].rssd_code = RS_SA_AUX18;
+    index++;
+
+    aqdata->aqbuttons[index].led = &aqdata->aqualinkleds[led_index++]; 
+    aqdata->aqbuttons[index].led->state = LED_S_UNKNOWN; // Since there is no LED in data, set to off and allow messages to turn it on
+    aqdata->aqbuttons[index].label = name2label(BTN_AUXC4);
+    aqdata->aqbuttons[index].name = BTN_AUXC4;
+    aqdata->aqbuttons[index].code = KEY_AUXC4;
+    aqdata->aqbuttons[index].special_mask = 0;
+    aqdata->aqbuttons[index].rssd_code = RS_SA_AUX19;
+    index++;
+
+    aqdata->aqbuttons[index].led = &aqdata->aqualinkleds[led_index++];  
+    aqdata->aqbuttons[index].led->state = LED_S_UNKNOWN;  // Since there is no LED in data, set to off and allow messages to turn it on
+    aqdata->aqbuttons[index].label = name2label(BTN_AUXC5);
+    aqdata->aqbuttons[index].name = BTN_AUXC5;
+    aqdata->aqbuttons[index].code = KEY_AUXC5;
+    aqdata->aqbuttons[index].special_mask = 0;
+    aqdata->aqbuttons[index].rssd_code = RS_SA_AUX20;
+    index++;
+ 
+    aqdata->aqbuttons[index].led = &aqdata->aqualinkleds[led_index++];  
+    aqdata->aqbuttons[index].led->state = LED_S_UNKNOWN; // Since there is no LED in data, set to off and allow messages to turn it on
+    aqdata->aqbuttons[index].label = name2label(BTN_AUXC6);
+    aqdata->aqbuttons[index].name = BTN_AUXC6;
+    aqdata->aqbuttons[index].code = KEY_AUXC6;
+    aqdata->aqbuttons[index].special_mask = 0;
+    aqdata->aqbuttons[index].rssd_code = RS_SA_AUX21;
+    index++;
+  
+    aqdata->aqbuttons[index].led = &aqdata->aqualinkleds[led_index++];  
+    aqdata->aqbuttons[index].led->state = LED_S_UNKNOWN; // Since there is no LED in data, set to off and allow messages to turn it on
+    aqdata->aqbuttons[index].label = name2label(BTN_AUXC7);
+    aqdata->aqbuttons[index].name = BTN_AUXC7;
+    aqdata->aqbuttons[index].code = KEY_AUXC7;
+    aqdata->aqbuttons[index].rssd_code = RS_SA_AUX22;
+    index++;
+
+    aqdata->aqbuttons[index].led = &aqdata->aqualinkleds[led_index++]; 
+    aqdata->aqbuttons[index].led->state = LED_S_UNKNOWN; // Since there is no LED in data, set to off and allow messages to turn it on
+    aqdata->aqbuttons[index].label = name2label(BTN_AUXC8);
+    aqdata->aqbuttons[index].name = BTN_AUXC8;
+    aqdata->aqbuttons[index].code = KEY_AUXC8;
+    aqdata->aqbuttons[index].special_mask = 0;
+    aqdata->aqbuttons[index].rssd_code = RS_SA_AUX23;
+    index++;
+  }
+
+//printf("***** RS32 start = %d led=%d\n", index,led_index);
+
+  if (size >= 30) { // Actually RS 24 panel,
+    aqdata->aqbuttons[index].led = &aqdata->aqualinkleds[led_index++];  
+    aqdata->aqbuttons[index].led->state = LED_S_UNKNOWN;  // Since there is no LED in data, set to off and allow messages to turn it on
+    aqdata->aqbuttons[index].label = name2label(BTN_AUXD1);
+    aqdata->aqbuttons[index].name = BTN_AUXD1;
+    aqdata->aqbuttons[index].code = KEY_AUXD1;
+    aqdata->aqbuttons[index].special_mask = 0;
+    aqdata->aqbuttons[index].rssd_code = RS_SA_AUX24;
+    index++;
+ 
+    aqdata->aqbuttons[index].led = &aqdata->aqualinkleds[led_index++];  
+    aqdata->aqbuttons[index].led->state = LED_S_UNKNOWN; // Since there is no LED in data, set to off and allow messages to turn it on
+    aqdata->aqbuttons[index].label = name2label(BTN_AUXD2);
+    aqdata->aqbuttons[index].name = BTN_AUXD2;
+    aqdata->aqbuttons[index].code = KEY_AUXD2;
+    aqdata->aqbuttons[index].special_mask = 0;
+    aqdata->aqbuttons[index].rssd_code = RS_SA_AUX25;
+    index++;
+  
+    aqdata->aqbuttons[index].led = &aqdata->aqualinkleds[led_index++];  
+    aqdata->aqbuttons[index].led->state = LED_S_UNKNOWN; // Since there is no LED in data, set to off and allow messages to turn it on
+    aqdata->aqbuttons[index].label = name2label(BTN_AUXD3);
+    aqdata->aqbuttons[index].name = BTN_AUXD3;
+    aqdata->aqbuttons[index].code = KEY_AUXD3;
+    aqdata->aqbuttons[index].rssd_code = RS_SA_AUX26;
+    index++;
+
+    aqdata->aqbuttons[index].led = &aqdata->aqualinkleds[led_index++]; 
+    aqdata->aqbuttons[index].led->state = LED_S_UNKNOWN; // Since there is no LED in data, set to off and allow messages to turn it on
+    aqdata->aqbuttons[index].label = name2label(BTN_AUXD4);
+    aqdata->aqbuttons[index].name = BTN_AUXD4;
+    aqdata->aqbuttons[index].code = KEY_AUXD4;
+    aqdata->aqbuttons[index].special_mask = 0;
+    aqdata->aqbuttons[index].rssd_code = RS_SA_AUX27;
+    index++;
+
+    aqdata->aqbuttons[index].led = &aqdata->aqualinkleds[led_index++];  
+    aqdata->aqbuttons[index].led->state = LED_S_UNKNOWN;  // Since there is no LED in data, set to off and allow messages to turn it on
+    aqdata->aqbuttons[index].label = name2label(BTN_AUXD5);
+    aqdata->aqbuttons[index].name = BTN_AUXD5;
+    aqdata->aqbuttons[index].code = KEY_AUXD5;
+    aqdata->aqbuttons[index].special_mask = 0;
+    aqdata->aqbuttons[index].rssd_code = RS_SA_AUX28;
+    index++;
+ 
+    aqdata->aqbuttons[index].led = &aqdata->aqualinkleds[led_index++];  
+    aqdata->aqbuttons[index].led->state = LED_S_UNKNOWN; // Since there is no LED in data, set to off and allow messages to turn it on
+    aqdata->aqbuttons[index].label = name2label(BTN_AUXD6);
+    aqdata->aqbuttons[index].name = BTN_AUXD6;
+    aqdata->aqbuttons[index].code = KEY_AUXD6;
+    aqdata->aqbuttons[index].special_mask = 0;
+    aqdata->aqbuttons[index].rssd_code = RS_SA_AUX29;
+    index++;
+  
+    aqdata->aqbuttons[index].led = &aqdata->aqualinkleds[led_index++];  
+    aqdata->aqbuttons[index].led->state = LED_S_UNKNOWN; // Since there is no LED in data, set to off and allow messages to turn it on
+    aqdata->aqbuttons[index].label = name2label(BTN_AUXD7);
+    aqdata->aqbuttons[index].name = BTN_AUXD7;
+    aqdata->aqbuttons[index].code = KEY_AUXD7;
+    aqdata->aqbuttons[index].rssd_code = RS_SA_AUX30;
+    index++;
+
+    aqdata->aqbuttons[index].led = &aqdata->aqualinkleds[led_index++]; 
+    aqdata->aqbuttons[index].led->state = LED_S_UNKNOWN; // Since there is no LED in data, set to off and allow messages to turn it on
+    aqdata->aqbuttons[index].label = name2label(BTN_AUXD8);
+    aqdata->aqbuttons[index].name = BTN_AUXD8;
+    aqdata->aqbuttons[index].code = KEY_AUXD8;
+    aqdata->aqbuttons[index].special_mask = 0;
+    aqdata->aqbuttons[index].rssd_code = RS_SA_AUX31;
+    index++;
+  }
+
+  //printf("***** RS32 end = %d led=%d\n", index-1,led_index-1);
 
   
   if (dual) {
@@ -1256,19 +1532,26 @@ void initPanelButtons(struct aqualinkdata *aqdata, bool rs, int size, bool combo
   aqdata->total_buttons = index;
   aqdata->virtual_button_start = 0;
 
+#if !(defined(NO_RS16_ALLB_UPDATE) && defined(NO_RS16_ONET_UPDATE))
   aqdata->rs16_vbutton_start = 13 - (combo?0:1);
   aqdata->rs16_vbutton_end = 16 - (combo?0:1);
+  if (size >= 22) {aqdata->rs16_vbutton_end += 8;}
+  if (size >= 30) {aqdata->rs16_vbutton_end += 8;}
+#endif
 
-  #ifdef AQ_PDA
+#ifdef AQ_PDA
+    // Should probably wrap this in if PDA.
+   if (isPDA_PANEL) {
     aqdata->pool_heater_index = index-3;
     aqdata->spa_heater_index = index-2;
     aqdata->solar_heater_index = index-1;
-
+   
     // Reset all LED's to off since their is no off state in PDA.
     for(int i=0; i < aqdata->total_buttons; i++) {
         aqdata->aqbuttons[i].led->state = OFF;
     }
-  #endif
+  }
+#endif
 }
 
 const char* getRequestName(request_source source)
@@ -1346,6 +1629,8 @@ const char* getActionName(action_type type)
     break;
     case DATE_TIME:
       return "Date Time";
+    case DATE_TIME_SYNC:
+      return "Date Time Synchronized";
     break;
     case LIGHT_BRIGHTNESS:
       return "Light Brightness";
@@ -1450,6 +1735,7 @@ bool setDeviceState(struct aqualinkdata *aqdata, int deviceIndex, bool isON, req
   }
   */
 
+  // NSF, should limit this scope to buttons with imitiate status. 
   if ((button->led->state == OFF && isON == false) ||
       (isON > 0 && (button->led->state == ON || button->led->state == FLASH ||
                      button->led->state == ENABLE))) {
@@ -1466,6 +1752,7 @@ bool setDeviceState(struct aqualinkdata *aqdata, int deviceIndex, bool isON, req
 
   #ifdef AQ_PDA
   if (isPDA_PANEL) {
+     set_pre_state = false;
       if (button->special_mask & PROGRAM_LIGHT/* && isPDA_IAQT*/) {
         //if ( isPDA_IAQT && isIAQL_ACTIVE) {
         // AqualinkTouch in PDA mode, we can program light. (if turing off, use standard AQ_PDA_DEVICE_ON_OFF below)
@@ -1545,11 +1832,20 @@ bool setDeviceState(struct aqualinkdata *aqdata, int deviceIndex, bool isON, req
         } else {
           LOG(PANL_LOG, LOG_ERR, "Can only use Aqualink Touch for Virtual Buttons");
         }
-    } else {
+    } else { 
+      LOG(PANL_LOG, LOG_NOTICE, "Button %s (index %d), code 0x%02hhx, rs_code 0x%02hhx, turn to %s\n",button->name,deviceIndex,button->code,button->rssd_code,isON?"ON":"OFF");
+      //set_pre_state = false;
         // Everything else, simply send the button code.
         //set_iaqualink_aux_state(button, isON);
         //set_aqualink_rssadapter_aux_state(button, isON);
-      aq_send_allb_cmd(button->code);
+      if (button->code != 0x00) // Valid allbutton
+        aq_send_allb_cmd(button->code);
+      else if (button->rssd_code != 0x00 && isRSSA_ENABLED)
+        set_aqualink_rssadapter_aux_state(button, isON);
+      else if (button->rssd_code != 0x00 && !isRSSA_ENABLED)
+        LOG(PANL_LOG, LOG_ERR, "No keycode for %s (RS Serial Adapter must be enabled, please set '%s' in config)",button->name, CFG_N_rssa_device_id);
+      else
+        LOG(PANL_LOG, LOG_ERR, "No keycode for %s",button->name);
     }
   }
 
@@ -1592,6 +1888,11 @@ void programDeviceLightBrightness(struct aqualinkdata *aqdata, int value, int de
   //int extra_value = false;
   
   clight_detail *light = getProgramableLight(aqdata, deviceIndex);
+
+  if (light == NULL) {
+    LOG(PANL_LOG, LOG_ERR, "Brightness not supported for %s\n",aqdata->aqbuttons[deviceIndex].label);
+    return;
+  }
 
   if (value < 0 || value > 100) {
     LOG(PANL_LOG,LOG_ERR, "Dimmer value %d is not valid, using %d\n",value,AQ_CLAMP(value,0,100));
@@ -1703,6 +2004,11 @@ void programDeviceLightRGB(struct aqualinkdata *aqdata, int packed_rgb, int devi
 
   if (light == NULL || light->lightType != LC_JANDYINFINATE) {
     LOG(PANL_LOG, LOG_ERR, "RGB color only supported on Jandy Infinite light\n");
+    return;
+  }
+
+  if (isMASK_SET(aqdata->aqbuttons[deviceIndex].special_mask, VIRTUAL_BUTTON_ALT_LABEL) ) {
+    LOG(PANL_LOG, LOG_ERR, "RGB color not supported on virtual button\n");
     return;
   }
 
@@ -1949,6 +2255,9 @@ bool panel_device_request(struct aqualinkdata *aqdata, action_type type, int dev
     case POOL_HTR_INCREMENT:
     case SPA_HTR_INCREMENT:
       programDeviceValue(aqdata, type, value, deviceIndex, (source==NET_MQTT?true:false) );
+    break;
+    case DATE_TIME_SYNC:
+      aq_programmer(AQ_SET_DATE_TIME_SYNC, NULL, true, AQP_NULL, aqdata); // true must be set for value, otherwise normal Date Time will be performed. 
     break;
     case DATE_TIME:
 #ifdef NEW_AQ_PROGRAMMER

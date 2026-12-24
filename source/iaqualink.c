@@ -610,6 +610,13 @@ bool process_iAqualinkStatusPacket(unsigned char *packet, int length, struct aqu
         label = "                 ";
 */
       LOG(IAQL_LOG, LOG_INFO, "%-17s = %3d | index=%d type=(%0.2d 0x%02hhx) value=0x%02hhx offset=%d\n", label, byte, i, byteType, byteType, byte, (offsetIndex + i));
+
+#ifdef IAQUALINK2_DEVICE_UPDATE
+      // loop over buttons and match the button.lable to label. then call
+      // rsm_label_compare(label, aqdata->aqbuttons[button].label) to see if they match. If they do, call
+      // iAqSetButtonState(aqdata, button , byte);
+#endif
+
     }
     LOG(IAQL_LOG, LOG_INFO, "Status from other protocols Pump %s, Spa %s, SWG %d, PumpRPM %d, PoolSP=%d, SpaSP=%d, WaterTemp=%d, AirTemp=%d\n",
         aqdata->aqbuttons[0].led->state == OFF ? "Off" : "On ",

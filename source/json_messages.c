@@ -1401,7 +1401,11 @@ int build_aqualink_config_JSON(char* buffer, int size, struct aqualinkdata *aqda
 
   for (i = 1; i <= aqdata->num_sensors; i++)
   {
-    length += sprintf(buffer+length, ",\"sensor_%.2d\":{ \"advanced\":\"yes\",",i );
+    if ((result = snprintf(buffer+length, size-length, ",\"sensor_%.2d\":{ \"advanced\":\"yes\",",i )) < 0 || result >= size-length) {
+      LOG(NET_LOG,LOG_ERR, "Config json buffer full in, result truncated! size=%d curently used=%d\n",size,length);
+      return length;
+    }
+    length += result;
     // The next json_cfg_element() call will add a , at the beginning, so save the next char index so we can delete it later.
     delectCharAt = length;
 
@@ -1445,7 +1449,11 @@ int build_aqualink_config_JSON(char* buffer, int size, struct aqualinkdata *aqda
     }
     */
 
-    length += sprintf(buffer+length, "}" );
+    if ((result = snprintf(buffer+length, size-length, "}" )) < 0 || result >= size-length) {
+      LOG(NET_LOG,LOG_ERR, "Config json buffer full in, result truncated! size=%d curently used=%d\n",size,length);
+      return length;
+    }
+    length += result;
     if (delectCharAt != 0) {
       buffer[delectCharAt] = ' ';
       delectCharAt = 0;
@@ -1484,7 +1492,11 @@ int build_aqualink_config_JSON(char* buffer, int size, struct aqualinkdata *aqda
     }
 
     //length += sprintf(buffer+length, ",\"%s\":{",prefix );
-    length += sprintf(buffer+length, ",\"%s\":{ \"default\":\"%s\", ",prefix, aqdata->aqbuttons[i].name );
+    if ((result = snprintf(buffer+length, size-length, ",\"%s\":{ \"default\":\"%s\", ",prefix, aqdata->aqbuttons[i].name )) < 0 || result >= size-length) {
+      LOG(NET_LOG,LOG_ERR, "Config json buffer full in, result truncated! size=%d curently used=%d\n",size,length);
+      return length;
+    }
+    length += result;
     // The next json_cfg_element() call will add a , at the beginning, so save the next char index so we can delete it later.
     delectCharAt = length;
     
@@ -1601,7 +1613,11 @@ int build_aqualink_config_JSON(char* buffer, int size, struct aqualinkdata *aqda
         length += result;
     }
 
-    length += sprintf(buffer+length, "}" );
+    if ((result = snprintf(buffer+length, size-length, "}" )) < 0 || result >= size-length) {
+      LOG(NET_LOG,LOG_ERR, "Config json buffer full in, result truncated! size=%d curently used=%d\n",size,length);
+      return length;
+    }
+    length += result;
     if (delectCharAt != 0) {
       buffer[delectCharAt] = ' ';
       delectCharAt = 0;
@@ -1618,7 +1634,7 @@ int build_aqualink_config_JSON(char* buffer, int size, struct aqualinkdata *aqda
   }
 
 
-  if ((result = snprintf(buffer+length, size-length, "}")) < 0) {
+  if ((result = snprintf(buffer+length, size-length, "}")) < 0 || result >= size-length) {
     return 0;
   } else {
     length += result;

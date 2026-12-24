@@ -613,13 +613,10 @@ int startup(char *self, char *cfgFile)
     LOG(AQUA_LOG,LOG_NOTICE, "Starting %s v%s !\n", AQUALINKD_NAME, AQUALINKD_VERSION);
   }
 
-  snprintf(_aqualink_data.self, sizeof(_aqualink_data.self), "%s",
-           basename(self));
-  clearDebugLogMask();
-  read_config(&_aqualink_data, cfgFile);
-
+  snprintf(_aqualink_data.self, sizeof(_aqualink_data.self), "%s", basename(self));
+  
   if (_cmdln_loglevel != -1)
-    _aqconfig_.log_level = _cmdln_loglevel;
+    setSystemLogLevel(_cmdln_loglevel);
 
   if (_cmdln_debugRS485)
     _aqconfig_.log_protocol_packets = true;
@@ -630,16 +627,19 @@ int startup(char *self, char *cfgFile)
   if (_cmdln_log_msec_ts)
     _aqconfig_.log_msec_ts = true;
 
+  
+  clearDebugLogMask();
+  read_config(&_aqualink_data, cfgFile);
+
   setMsecTimestampLog(_aqconfig_.log_msec_ts);
-      
 
 #ifdef AQ_MANAGER
-  setLoggingPrms(_aqconfig_.log_level, _aqconfig_.deamonize, (_aqconfig_.display_warnings_web?_aqualink_data.last_display_message:NULL));
+  setLoggingPrms( (_cmdln_loglevel != -1? _cmdln_loglevel : _aqconfig_.log_level), _aqconfig_.deamonize, (_aqconfig_.display_warnings_web?_aqualink_data.last_display_message:NULL));
 #else
   if (_aqconfig_.display_warnings_web == true)
-    setLoggingPrms(_aqconfig_.log_level, _aqconfig_.deamonize, _aqconfig_.log_file, _aqualink_data.last_display_message);
+    setLoggingPrms(__cmdln_loglevel != -1? _cmdln_loglevel : _aqconfig_.log_level), _aqconfig_.deamonize, _aqconfig_.log_file, _aqualink_data.last_display_message);
   else
-    setLoggingPrms(_aqconfig_.log_level, _aqconfig_.deamonize, _aqconfig_.log_file, NULL);
+    setLoggingPrms(_cmdln_loglevel != -1? _cmdln_loglevel : _aqconfig_.log_level), _aqconfig_.deamonize, _aqconfig_.log_file, NULL);
 #endif
 
   //LOG(AQUA_LOG,LOG_NOTICE, "Starting %s v%s !\n", AQUALINKD_NAME, AQUALINKD_VERSION);
@@ -786,7 +786,17 @@ void caculate_ack_packet(int rs_fd, unsigned char *packet_buffer, emulation_type
       } else if (_aqualink_data.simulator_active == ONETOUCH) {
         send_extended_ack(rs_fd, ACK_ONETOUCH, pop_simulator_cmd(packet_buffer[PKT_CMD]));
       } else if (_aqualink_data.simulator_active == IAQTOUCH) {
-        LOG(SIM_LOG,LOG_WARNING, "IAQTOUCH not implimented yet!\n");
+        if (packet_buffer[PKT_CMD] != CMD_IAQ_CTRL_READY) {
+          send_extended_ack(rs_fd, ACK_IAQ_TOUCH, pop_iaqtouch_simulator_cmd(packet_buffer[PKT_CMD]));
+        } else {
+          unsigned char sim_ctrl_cmd[AQ_MAXPKTLEN_SEND];
+          int sim_ctrl_size = pop_simulator_ctrl_cmd(sim_ctrl_cmd, sizeof(sim_ctrl_cmd));
+          if (sim_ctrl_size > 0) {
+            send_jandy_command(rs_fd, sim_ctrl_cmd, sim_ctrl_size);
+          } else {
+            send_extended_ack(rs_fd, ACK_IAQ_TOUCH, NUL);
+          }
+        }
       } else if (_aqualink_data.simulator_active == AQUAPDA) {
         send_extended_ack(rs_fd, ACK_PDA, pop_simulator_cmd(packet_buffer[PKT_CMD]));
       } else {
@@ -982,6 +992,7 @@ void main_loop()
 
   if (_aqconfig_.device_id == 0xFF) {
     LOG(AQUA_LOG,LOG_NOTICE, "Waiting for Control Panel information");
+    LOG(AQUA_LOG,LOG_WARNING, "******************************************************************************************************************\n");
     LOG(AQUA_LOG,LOG_WARNING, "Using Auto configure, this will take some time, (make sure to update aqualinkd configuration to speed up startup!)\n");
     auto_config_complete = false;
     //_aqualink_data.panelstatus = LOOKING_IDS;
@@ -1196,6 +1207,7 @@ void main_loop()
    * 
    */
 
+
   LOG(AQUA_LOG,LOG_NOTICE, "Starting communication with Control Panel\n");
 
   // Not the best way to do this, but ok for moment
@@ -1304,6 +1316,8 @@ void main_loop()
                   && packet_buffer[PKT_CMD] == CMD_PROBE 
                   && packet_buffer[PKT_DEST] != _aqconfig_.device_id // Check no conflicting id's
                   && packet_buffer[PKT_DEST] != _aqconfig_.extended_device_id // Check no conflicting id's
+                  && packet_buffer[PKT_DEST] != _aqconfig_.extended_device_id2 // Check no conflicting id's
+                  && packet_buffer[PKT_DEST] != _aqconfig_.rssa_device_id // Check no conflicting id's
                   ) 
         {
           if (is_simulator_packet(&_aqualink_data, packet_buffer, packet_length)) {

@@ -1,0 +1,94 @@
+#
+# Don't forget up update release-pack-tarball.yml if you rename this
+#
+name: "Create Release"
+
+on:
+  workflow_dispatch:
+    # This enables the manual "Run workflow" button in the GitHub Actions UI
+
+jobs:
+  create-release:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # Crucial: Allows the action to create tags and releases
+
+    steps:
+      # 1. Check out the repository code
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      # 2. Extract and parse the version string
+      - name: Parse Version from Header
+        id: get_version
+        run: |
+          # Extract the line containing the version macro
+          VERSION_LINE=$(grep '#define AQUALINKD_VERSION' source/version.h)
+          
+          # Extract the double-quoted version string from AQUALINKD_VERSION in source/version.h[cite: 1, 3]
+          VERSION=$(printf '%s' "$VERSION_LINE" | sed -E 's/.*"([^"]+)".*/\1/')
+          echo "Extracted Version: $VERSION"
+
+          # Exact X.Y.Z semver is a normal release and becomes "latest"
+          if [[ "$VERSION" =~ ^([0-9]+\.[0-9]+\.[0-9]+)$ ]]; then
+            echo "is_prerelease=false" >> "$GITHUB_OUTPUT"
+            echo "make_latest=true" >> "$GITHUB_OUTPUT"
+            echo "Release Version: $VERSION"
+          else
+            # Anything else is treated as a pre-release and should not move the latest pointer
+            echo "is_prerelease=true" >> "$GITHUB_OUTPUT"
+            echo "make_latest=false" >> "$GITHUB_OUTPUT"
+
+            # Pull out the leading X.Y.Z base so pre-release suffixes stay anchored to it
+            BASE_VERSION=$(printf '%s' "$VERSION" | sed -nE 's/^([0-9]+\.[0-9]+\.[0-9]+).*/\1/p')
+            if [ -z "$BASE_VERSION" ]; then
+              echo "Error: Unable to extract base semver from '$VERSION'" >&2
+              exit 1
+            fi
+
+            # Normalize Dev builds (e.g. "0.2.2 (Dev #1)") to X.Y.Z-Dev.N[cite: 1, 3]
+            if [[ "$VERSION" =~ [dD][eE][vV][^0-9]*([0-9]+) ]]; then
+              DEV_NUMBER="${BASH_REMATCH[1]}"
+              VERSION="${BASE_VERSION}-Dev.${DEV_NUMBER}"
+            # Normalize other pre-release labels (rc, alpha, beta, pre) to lowercase X.Y.Z-kind.N
+            elif [[ "$VERSION" =~ -?([rR][cC]|[aA][lL][pP][hH][aA]|[bB][eE][tT][aA]|[pP][rR][eE])[._-]?([0-9]+) ]]; then
+              TAG_KIND=$(printf '%s' "${BASH_REMATCH[1]}" | tr '[:upper:]' '[:lower:]')
+              TAG_NUM="${BASH_REMATCH[2]}"
+              VERSION="${BASE_VERSION}-${TAG_KIND}.${TAG_NUM}"
+            else
+              # Fail fast instead of emitting a malformed tag or silently reusing the old string
+              echo "Error: Unsupported pre-release version format '$VERSION'" >&2
+              exit 1
+            fi
+
+            echo "Pre Release Version: $VERSION"
+          fi
+          
+          # Save the clean version string to outputs for subsequent steps
+          echo "version=$VERSION" >> $GITHUB_OUTPUT
+
+      # 3. Create the GitHub Release using the parsed outputs
+      - name: Create GitHub Release
+        id: create_release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ steps.get_version.outputs.version }}
+          name: Release ${{ steps.get_version.outputs.version }}
+          target_commitish: ${{ github.sha }}
+          draft: false
+          prerelease: ${{ steps.get_version.outputs.is_prerelease == 'true' }}
+          make_latest: ${{ steps.get_version.outputs.make_latest }}
+          generate_release_notes: true 
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      #Save the precise tag name into a tracking artifact for compile-assets
+      - name: Save Release Tag Context Token
+        run: echo "v${{ steps.get_version.outputs.version }}" > release_tag.txt
+
+      - name: Upload Tag Context
+        uses: actions/upload-artifact@v4
+        with:
+          name: upstream-release-tag
+          path: release_tag.txt
+          retention-days: 1

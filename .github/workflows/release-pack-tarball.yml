@@ -1,0 +1,85 @@
+name: Attach Release Tarball
+on:
+  push:
+    branches: [ main ]
+    tags:
+      - 'v*.*.*'
+  workflow_dispatch: # Allow manual run
+    inputs: # ADDED INPUTS to request the specific tag
+      tag_name:
+        description: 'The existing tag/release name (e.g., v2.6.11) to pull code from and upload assets to.'
+        type: string
+        required: true
+
+  workflow_run:
+    workflows: ["Create Release"]
+    types:
+      - completed
+
+jobs:
+  create_release:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # Needed to attach assets to the GitHub Release
+      actions: read # Needed to download artifacts from the upstream workflow_run
+    # Don't run on failed/cancelled workflow_run; still allow push and manual runs
+    if: >-
+      github.event_name == 'push' ||
+      github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success')
+
+    steps:
+      - name: Download tag artifact from Publish Release
+        if: github.event_name == 'workflow_run'
+        uses: actions/download-artifact@v4
+        with:
+          name: upstream-release-tag
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: .tag_ctx
+
+      - name: Resolve tag and checkout ref
+        id: resolve
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_run" ]; then
+            TAG_NAME=$(tr -d '[:space:]' < .tag_ctx/release_tag.txt)
+            REF="$TAG_NAME"
+          elif [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            TAG_NAME="${{ inputs.tag_name }}"
+            REF="$TAG_NAME"
+          else
+            TAG_NAME="${{ github.ref_name }}"
+            REF="${{ github.sha }}"
+          fi
+
+          if [ -z "$TAG_NAME" ]; then
+            echo "Error: Could not resolve release tag." >&2
+            exit 1
+          fi
+
+          echo "tag=$TAG_NAME" >> "$GITHUB_OUTPUT"
+          echo "ref=$REF" >> "$GITHUB_OUTPUT"
+          echo "---------------------------------"
+          echo "Workflow Event: ${{ github.event_name }}"
+          echo "Tag to be used for Release: $TAG_NAME"
+          echo "Checkout ref: $REF"
+          echo "---------------------------------"
+
+      - name: Checkout specific release tag
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.resolve.outputs.ref }}
+
+      - name: Create release archive
+        run: tar -czvf aqualinkd-release.tar.gz web/ release/
+
+      - name: Update GitHub Release and Upload Artifact
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.resolve.outputs.tag }}
+          name: Release ${{ steps.resolve.outputs.tag }}
+          draft: false
+          overwrite: true
+          files: aqualinkd-release.tar.gz
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

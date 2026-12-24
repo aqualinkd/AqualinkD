@@ -1,10 +1,35 @@
-# Aqualinkd  
+
+
+<div align="right">
+  <a href="https://aquadaemon.org">
+    <img src="https://aquadaemon.org/images/aquadaemon-project2.png" height="48" alt="AquaDaemon">
+  </a>
+</div>
+
+<p align="center">
+  <a href="https://aqualinkd.com">
+    <img src="https://aquadaemon.org/images/inline/aqualinkd.png" width="120" alt="AquachemD">
+  </a>
+</p>
+
+
+<h1 align="center">AqualinkD</h1>
+<p align="center"><b>Open-source, Linux daemon to control Jandy Aqualink RS pool controllers.</b></p>
+
+---
+
+
+
 Linux daemon to control Aqualink RS pool controllers. Provides web UI, MQTT client & HTTP API endpoints. Control your pool equipment from any phone/tablet or computer.  Is also compatible with most Home control systems including Apple HomeKit, Home Assistant, Samsung, Alexa, Google, etc.
 
 <br>
-Binaries are supplied for Raspberry Pi both 32 & 64 bit OS, Has been, and can be compiled for many different SBC's, and a Docker is also available.
+Binaries are supplied for Raspberry Pi both 32 & 64 bit OS, Has been, and can be compiled for many different SBC's, Docker images also available.
 
-### It does not, and will never provide any layer of security. NEVER directly expose the device running this software to the outside world; only indirectly through the use of Home Automation hub's or other security measures. e.g. VPNs.
+
+### Security
+
+**NEVER directly expose AqualinkD to the Internet. AqualinkD provides no user/password authentication. Remote access should be through a secured web proxy, VPN, or equivalent security layer. TLS client certificates (mTLS) are supported for client authentication.**
+
 
 ---
 ### Donation
@@ -93,6 +118,7 @@ For detailed release notes and version history, see [RELEASE.md](RELEASE.md)
 Designed to mimic AqualinkRS devices, used to fully configure the master control panel<br>
 <img src="extras/onetouch_sim.png?raw=true">
 <img src="extras/allbutton_sim.png?raw=true">
+<img src="extras/iaqtouch_sim.png?raw=true">
 
 ### In Apple Home app.
 <img src="extras/HomeKit2.png?raw=true" width="800"></img>
@@ -110,11 +136,12 @@ Designed to mimic AqualinkRS devices, used to fully configure the master control
 * http://aqualink.ip/allbutton_sim.html  <- (All Button Simulator)
 * http://aqualink.ip/onetouch_sim.html  <- (One Touch Simulator)
 * http://aqualink.ip/aquapda_sim.html  <- (PDA simulator)
-#<a name="release"></a>
+* http://aqualink.ip/iaqtouch_sim.html  <- (iAqualink Touch Simulator)
+
+<a name="release"></a>
 
 
 # ToDo (future release)
-* Create iAqualink Touch Simulator
 * AqualinkD to self configure. (Done for ID's, need to do for Panel type/size)
 * Support for (non Jandy) external ORP and Ph sensors
 
@@ -168,11 +195,20 @@ Error: AqualinkD: Config error, VSP Pumps limited to 4, ignoring : button_01_pum
 Info:  Error:   AqualinkD: Config error, VSP Pumps limited to 4, ignoring : button_01_pumpEfficiency=57.35
 
 READ air/pool/spa temp from RS_serial protocol.  https://github.com/aqualinkd/AqualinkD/issues/528#issuecomment-4661954296
+
+Change UI to default to display=true for devices not listed in config.
 -->
-## Release 3.1.1 (Dev 3)
+## Release 3.1.1 (Dev)
+* Added AqualinkTouch simulator
+* Added support better for remote power center, RS16+ (please use number circuits in aqualinkd.conf ie RS24, RS32, RS2/22, RS2/30)
+  * Please delete any virtual buttons for `Aux C1` and above if you use anything larger than RS16 panel size.
+* RS485_mon & auto configure ill now probe remote power centers for aux circuits, and recommend correct panel settings
 * Changes for VSP and Virtual VSP for panel rev Yg
 * Added Pump Efficiency, can monitor when filter / skimmers need cleaning on VSP pumps.[Click for more details](https://github.com/aqualinkd/VSP_Efficiency.md)
 * Added support for Jandy Infinite Watercolor (RS485)
+* Support for AquaRite on panel rev prior to L.
+* Fixed issue for Dual panels and Spa missing.
+* Fixed saving log level when actual level != ui setting or starting in verbose mode.
 
 ## Release 3.1.0 (April 2026)
 * Added device power to watts in MQTT discovery for power monitoring

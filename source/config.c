@@ -123,9 +123,11 @@ void set_cfg_parm_to_default(cfgParam *parm) {
         break;
         case CFG_SPECIAL:
           if (strncasecmp(parm->name, CFG_N_log_level, strlen(CFG_N_log_level)) == 0) {
-            *(int *)parm->value_ptr = *(int *)parm->default_value;
+            //*(int *)parm->value_ptr = *(int *)parm->default_value;
           } else if (strncasecmp(parm->name, CFG_N_panel_type, strlen(CFG_N_panel_type)) == 0) {
-            //setPanelByName(aqdata, cleanwhitespace(value)); 
+            //setPanelByName(aqdata, cleanwhitespace(value));
+          } else if (strncasecmp(parm->name, CFG_N_force_panel_rev, strlen(CFG_N_force_panel_rev)) == 0) {
+            _aqconfig_.force_panel_rev = false;
           } else {
             LOG(AQUA_LOG,LOG_ERR, "ADD CONFIG DEFAULT FOR %s\n",parm->name);
           }
@@ -210,11 +212,24 @@ void init_parameters (struct aqconfig * parms)
   _cfgParams[_numCfgParams].value_ptr = &_aqconfig_.serial_port;
   _cfgParams[_numCfgParams].value_type = CFG_STRING;
   _cfgParams[_numCfgParams].name = CFG_N_serial_port;
-  //_cfgParams[_numCfgParams].advanced = true;
   _cfgParams[_numCfgParams].config_mask |= CFG_GRP_ADVANCED;
   //_cfgParams[_numCfgParams].config_mask |= CFG_READONLY; // Take out once below is working
   _cfgParams[_numCfgParams].config_mask |= CFG_FORCE_RESTART;
   _cfgParams[_numCfgParams].default_value = (void *)_dcfg_serial_port;
+
+#ifdef INJECT_PASSIVE_SERIAL_PORT
+
+  _numCfgParams++;
+  _cfgParams[_numCfgParams].value_ptr = &_aqconfig_.passive_serial_port;
+  _cfgParams[_numCfgParams].value_type = CFG_STRING;
+  _cfgParams[_numCfgParams].name = CFG_N_passive_serial_port;
+  _cfgParams[_numCfgParams].config_mask |= CFG_GRP_ADVANCED;
+  _cfgParams[_numCfgParams].config_mask |= CFG_READONLY; // Take out once below is working
+  //_cfgParams[_numCfgParams].config_mask |= CFG_HIDE; 
+  _cfgParams[_numCfgParams].config_mask |= CFG_FORCE_RESTART;
+  _cfgParams[_numCfgParams].default_value = (void *)_dcfg_null;
+
+#endif
 
   _numCfgParams++;
   _cfgParams[_numCfgParams].value_ptr = &_aqconfig_.log_level;
@@ -237,9 +252,18 @@ void init_parameters (struct aqconfig * parms)
   _cfgParams[_numCfgParams].value_ptr = &_aqconfig_.mg_log_level;
   _cfgParams[_numCfgParams].value_type = CFG_INT; // Set with _aqconfig_.log_level = text2elevel(cleanalloc(value));
   _cfgParams[_numCfgParams].name = CFG_N_MG_log_level;
+  _cfgParams[_numCfgParams].config_mask |= CFG_GRP_ADVANCED;
   _cfgParams[_numCfgParams].config_mask |= CFG_READONLY;
   _cfgParams[_numCfgParams].default_value = (void *) &_dcfg_zero;
 
+
+  _numCfgParams++;
+  _cfgParams[_numCfgParams].value_ptr = &_aqconfig_.force_panel_rev;
+  _cfgParams[_numCfgParams].value_type = CFG_SPECIAL;
+  _cfgParams[_numCfgParams].name = CFG_N_force_panel_rev;
+  _cfgParams[_numCfgParams].config_mask |= CFG_GRP_ADVANCED;
+  _cfgParams[_numCfgParams].config_mask |= CFG_READONLY; 
+  _cfgParams[_numCfgParams].default_value = (void *)&_dcfg_false;
 
 
   _numCfgParams++;
@@ -879,6 +903,7 @@ bool setConfigValue(struct aqualinkdata *aqdata, char *param, char *value) {
   bool rtn = false;
   char *tmpval;
  
+  LOG(AQUA_LOG,LOG_DEBUG,"Reading config value: %s",param);
 //#ifdef CONFIG_DEV_TEST
   //int val;
   //char *sval;
@@ -944,7 +969,13 @@ bool setConfigValue(struct aqualinkdata *aqdata, char *param, char *value) {
           if (strncasecmp(param, CFG_N_log_level, strlen(CFG_N_log_level)) == 0) {
             *(int *)_cfgParams[i].value_ptr = text2elevel(cleanwhitespace(value));
           } else if (strncasecmp(param, CFG_N_panel_type, strlen(CFG_N_panel_type)) == 0) {
-            setPanelByName(aqdata, cleanwhitespace(value)); 
+            setPanelByName(aqdata, cleanwhitespace(value));
+          } else if (strncasecmp(param, CFG_N_force_panel_rev, strlen(CFG_N_force_panel_rev)) == 0) {
+             //_aqconfig_.log_level = LOG_DEBUG;
+             //printf("***** Setting panel rev to %s\n", value);
+             // String needs to start with "REV" and then the number.  We will add REV if not there.
+             setPanelInformationFromPanelMsg(aqdata, value, PANEL_REV, SIMULATOR);
+             _aqconfig_.force_panel_rev = true;
           } else {
             LOG(AQUA_LOG,LOG_ERR, "ADD SPECIAL CONFIG FOR '%s'\n",param);
           }
@@ -1396,7 +1427,6 @@ bool populatePumpData(struct aqualinkdata *aqdata, char *pumpcfg ,aqkey *button,
     pump->maxSpeed = strtoul(value, NULL, 10);
   } else if (strncasecmp(pumpcfg, "pumpMinSpeed", 12) == 0) {
     pump->minSpeed = strtoul(value, NULL, 10);
-
   } else if (strncasecmp(pumpcfg, "pumpBaselineRpmLow", 18) == 0) {
     pump->efficiency.baselineRpmLow = strtoul(value, NULL, 10);
   } else if (strncasecmp(pumpcfg, "pumpBaselineKLow", 16) == 0) {
@@ -1455,7 +1485,8 @@ bool populateLightData(struct aqualinkdata *aqdata, char *lightcfg ,aqkey *butto
   if (strncasecmp(lightcfg, "lightModeCacheValue", 19) == 0) {
     light->lastValue = strtoul(value, NULL, 10);
     return true;
-  } else if (strncasecmp(lightcfg, "lightMode", 9) == 0) {
+  } else if (strncasecmp(lightcfg, "lightMode", 9) == 0 ||
+             strncasecmp(lightcfg, "lightProgrammingMode", 20) == 0) {
     light->lightType = strtoul(value, NULL, 10);
     if (light->lightType < LC_PROGRAMABLE || light->lightType >= NUMBER_LIGHT_COLOR_TYPES) {
       LOG(AQUA_LOG,LOG_ERR, "Config error, unknown light mode '%d'\n",light->lightType);
@@ -1465,6 +1496,30 @@ bool populateLightData(struct aqualinkdata *aqdata, char *lightcfg ,aqkey *butto
                 button->label, LC_DIMMER2,LC_DIMMER);
       light->lightType = LC_DIMMER;
     }
+    if (light->lightType == LC_PROGRAMABLE) {
+      // Populate default values. These will get reset later if configured
+      light->pulseOnOff = _aqconfig_.light_programming_mode;
+      light->initialOn = _aqconfig_.light_programming_initial_on;
+      light->resetOff = _aqconfig_.light_programming_initial_off;
+    }
+    return true;
+  } else if (strncasecmp(lightcfg, "lightColorModes", 15) == 0) {
+    light->lightColorModes = strtoul(value, NULL, 10);
+    if (light->lightColorModes < LC_PROGRAMABLE || light->lightType >= NUMBER_LIGHT_COLOR_TYPES) {
+      LOG(AQUA_LOG,LOG_ERR, "Config error, unknown light color mode '%d'\n",light->lightColorModes);
+      light->lightColorModes = 0;
+    }
+    return true;
+  } else if (strncasecmp(lightcfg, "lightProgrammingPulseOnOff", 26) == 0) {
+    char *tmpval = cleanalloc(value);
+    light->pulseOnOff = atof(tmpval);
+    free(tmpval);
+    return true;
+  } else if (strncasecmp(lightcfg, "lightProgrammingInitialOn", 25) == 0) {
+    light->initialOn = strtoul(value, NULL, 10);
+    return true;
+  } else if (strncasecmp(lightcfg, "lightProgrammingResetOff", 24) == 0) {
+    light->resetOff = strtoul(value, NULL, 10);
     return true;
   } else if (strncasecmp(lightcfg, "lightID", 7) == 0) {
     light->lightID = strtoul(cleanwhitespace(value), NULL, 16);
@@ -2005,6 +2060,10 @@ void check_print_config (struct aqualinkdata *aqdata)
           LOG(AQUA_LOG,LOG_NOTICE, "%-35s = %s\n", name, loglevel2cgn_name(_aqconfig_.log_level));
         } else if (strncasecmp(_cfgParams[i].name, CFG_N_panel_type, strlen(CFG_N_panel_type)) == 0) {
           LOG(AQUA_LOG,LOG_NOTICE, "%-35s = %s\n", name, getPanelString());
+        } else if (strncasecmp(_cfgParams[i].name, CFG_N_force_panel_rev, strlen(CFG_N_force_panel_rev)) == 0){
+          if (_aqconfig_.force_panel_rev == true) {
+            LOG(AQUA_LOG,LOG_NOTICE, "%-35s = %s\n", name, aqdata->panel_rev);
+          }
         } else {
           LOG(AQUA_LOG,LOG_NOTICE, "%-35s = NEED TO ADD CODE TO HANDLE THIS\n",name);
         }
@@ -2425,6 +2484,10 @@ bool writeCfg (struct aqualinkdata *aqdata)
             fprintf(fp, "%s=%s\n", _cfgParams[i].name, loglevel2cgn_name(_aqconfig_.log_level));
           } else if (strncasecmp(_cfgParams[i].name, CFG_N_panel_type, strlen(CFG_N_panel_type)) == 0) {
             fprintf(fp, "%s=%s\n", _cfgParams[i].name, getPanelString());
+          } else if (strncasecmp(_cfgParams[i].name, CFG_N_force_panel_rev, strlen(CFG_N_force_panel_rev)) == 0){
+            if (_aqconfig_.force_panel_rev == true) {
+              LOG(AQUA_LOG,LOG_NOTICE, "%s=%s\n", _cfgParams[i].name, aqdata->panel_rev);
+            }
           } else {
             fprintf(fp, "%s=NEED TO ADD CODE TO HANDLE THIS\n",_cfgParams[i].name);
           }

@@ -18,6 +18,7 @@
     --aqualinkd-scale: 0.75;
     --aqualinkd-container: 265px;
     --aqualinkd-iframe: 350px;
+    --commands-width: 265px;
     /* Seems backwards, but the way the iframe scales the iframe need to be the same amount bigger 350*0.75*/
     --grid-width: 300px;
     /* Width of left column */
@@ -78,6 +79,22 @@
             transform: scale(0.75); 
             transform-origin: 0 0;*/
   }
+
+
+  /* Drag handle under the aqualinkd iframe (height only) */
+  .aqd-resize {
+    grid-column: 1 / -1;
+    height: 8px;
+    cursor: ns-resize;
+    background: #777;
+    touch-action: none;
+  }
+
+  .aqd-resize:hover {
+    background: #4CAAD9;
+  }
+
+
 
   .commands {
     /*padding: 1rem;*/
@@ -159,7 +176,8 @@
     overflow: hidden;
     text-overflow: ellipsis;
     /*text-overflow: clip;*/
-    width: var(--aqualinkd-container);
+    /*width: var(--aqualinkd-container);*/
+    width: var(--commands-width);
     display: inline-block;
   }
 
@@ -213,6 +231,14 @@
   .logline {
     margin-left: 2px;
     font-size: small;
+  }
+
+  .git_build {
+    font-size: x-small;
+    font-weight: 500;
+    background-color: #ff0000;
+    padding: 0.1em 0.3em; /* vertical | left & right (inside the background) */
+    border-radius: 0.5em;    /* rounded corners */
   }
 
   .toggle {
@@ -702,11 +728,11 @@
   function requestFileDownload(caller) {
     var msg = {};
     if(caller.id == "downloadlog") {
-      //window.location = '/api/debug/download';
-      downloadFile('/api/logfile/download', "aqualinkd.log", document.getElementById("logsize").value);
+      //window.location = 'api/debug/download';
+      downloadFile('api/logfile/download', "aqualinkd.log", document.getElementById("logsize").value);
       return;
     } else if(caller.id == "downloadconfig") {
-      downloadFile('/api/config/download', "aqualinkd.conf");
+      downloadFile('api/config/download', "aqualinkd.conf");
       return;
     }
     send_command(msg);
@@ -1819,9 +1845,10 @@
     try {
       let displayedVersion = data['aqualinkd_version'];
       if(data['git_revision']) {
-        displayedVersion += " " + data['git_revision'];
+        displayedVersion += " <span class='git_build'>" + data['git_revision'] + "</span>";
       }
-      document.getElementById("aqualinkdversion").textContent = displayedVersion;
+      //document.getElementById("aqualinkdversion").textContent = displayedVersion;
+      document.getElementById("aqualinkdversion").innerHTML = displayedVersion;
     } catch (e) {}
     if(data['deamonized'] == 'off') {
       //console.log("deamonized=" + data['deamonized'] + " Need to rename Restart to Reload");
@@ -1919,22 +1946,14 @@
   }
 
   function get_appropriate_ws_url() {
-    var pcol;
-    var u = document.URL;
-    /*
-     * We open the websocket encrypted if this page came on an
-     * https:// url itself, otherwise unencrypted
-     */
-    if(u.substring(0, 5) == "https") {
-      pcol = "wss://";
-      u = u.substr(8);
-    } else {
-      pcol = "ws://";
-      if(u.substring(0, 4) == "http") u = u.substr(7);
+    var pcol = (window.location.protocol === "https:") ? "wss://" : "ws://";
+    var path = window.location.pathname;
+    if (/\.html?$/i.test(path)) {
+      path = path.replace(/[^/]*$/, "");
+    } else if (!path.endsWith("/")) {
+      path += "/";
     }
-    u = u.split('/');
-    //alert (pcol + u[0] + ":6500");
-    return pcol + u[0];
+    return pcol + window.location.host + path;
   }
   /* dumb increment protocol */
   var socket_di;
@@ -2289,14 +2308,42 @@
     // Set a timeout to automatically close the dialog
     if(timeout > 0) setTimeout(aqdAlertClose, timeout * 1000);
   }
+
+
+// Drag the bar under the aqualinkd iframe to change its height.
+function init_aqd_resize() {
+    const handle = document.getElementById('aqd_resize');
+    const root = document.documentElement;
+    const scale = parseFloat(getComputedStyle(root).getPropertyValue('--aqualinkd-scale')) || 1;
+    let startY, startContainer, startLog;
+
+    handle.addEventListener('pointerdown', function(e) {
+        handle.setPointerCapture(e.pointerId); // keeps events coming even over the iframe
+        startY = e.clientY;
+        startContainer = parseFloat(getComputedStyle(root).getPropertyValue('--aqualinkd-container'));
+        startLog = parseFloat(getComputedStyle(root).getPropertyValue('--logcontainer-height'));
+        e.preventDefault();
+    });
+
+    handle.addEventListener('pointermove', function(e) {
+        if (!handle.hasPointerCapture(e.pointerId)) return;
+        const container = Math.max(60, startContainer + (e.clientY - startY));
+        root.style.setProperty('--aqualinkd-container', container + 'px');
+        root.style.setProperty('--aqualinkd-iframe', (container / scale) + 'px');
+        // keep the log pane filling the rest of the window
+        root.style.setProperty('--logcontainer-height', Math.max(100, startLog - (container - startContainer)) + 'px');
+    });
+}
+
   </script>
 
-<body onload="init();init_collapsible();">
+<body onload="init();init_collapsible();init_aqd_resize();">
   <div class="wrapper">
     <div class="aqualinkd">
       <!--<iframe id="aqd" class="aqd_iframe" src="/" width="100%" height="350px"></iframe>-->
       <iframe id="aqd" class="aqualinkd_iframe" src="/"></iframe>
     </div>
+    <div id="aqd_resize" class="aqd-resize" title="Drag to resize"></div>
     <div class="inner">
       <div class="commands">
         <table border='0' id="deviceList" style="width: 100%;">

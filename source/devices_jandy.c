@@ -27,6 +27,7 @@
 #include "aq_mqtt.h"
 #include "packetLogger.h"
 #include "iaqualink.h"
+#include "serialadapter.h"
 
 #include "json_messages.h"
 /*
@@ -70,7 +71,7 @@ void printJandyDebugPacket (const char *msg, const unsigned char *packet, int pa
     //beautifyPacket(frame, 1024, packet, packet_length, true);
 
     sprintFrame(frame, 1024, packet, packet_length);
-    LOG(DJAN_LOG, LOG_DEBUG, "%-4s %-6s: 0x%02hhx of type %16.16s | HEX: %s", 
+    LOG(DJAN_LOG, LOG_DEBUG, "%-4.4s %-6.6s: 0x%02hhx of type %16.16s | HEX: %s", 
                             (packet[PKT_DEST]==0x00?"From":"To"),
                             msg,
                             packet[PKT_DEST],
@@ -88,7 +89,12 @@ bool processJandyPacket(unsigned char *packet_buffer, int packet_length, struct 
   // We received the ack from a Jandy device we are interested in
   if (packet_buffer[PKT_DEST] == DEV_MASTER && interestedInNextAck != DRS_NONE)
   {
-    if (interestedInNextAck == DRS_SWG)
+    if (interestedInNextAck == DRS_RPC)
+    {
+      printJandyDebugPacket("RemPC", packet_buffer, packet_length);
+      rtn = processPacketFromRemotePowerCenter(packet_buffer, packet_length, aqdata, previous_packet_to);
+    }
+    else if (interestedInNextAck == DRS_SWG)
     {
       printJandyDebugPacket("SWG", packet_buffer, packet_length);
       rtn = processPacketFromSWG(packet_buffer, packet_length, aqdata, previous_packet_to);
@@ -144,6 +150,13 @@ bool processJandyPacket(unsigned char *packet_buffer, int packet_length, struct 
     }
     interestedInNextAck = DRS_NONE;
     previous_packet_to = NUL;
+  }
+  else if (is_remote_powercenter_id(packet_buffer[PKT_DEST]))
+  {
+    interestedInNextAck = DRS_RPC;
+    printJandyDebugPacket("RemPC", packet_buffer, packet_length);
+    rtn = processPacketToRemotePowerCenter(packet_buffer, packet_length, aqdata);
+    previous_packet_to = packet_buffer[PKT_DEST];
   }
   else if (READ_RSDEV_SWG && is_swg_id(packet_buffer[PKT_DEST]))
   {
@@ -869,7 +882,29 @@ bool processPacketFromJandyJXiHeater(unsigned char *packet_buffer, int packet_le
 
 bool processPacketToJandyLXHeater(unsigned char *packet_buffer, int packet_length, struct aqualinkdata *aqdata)
 {
-  
+  /*
+  No heaters on
+  To 0x38 | HEX: 0x10|0x02|0x38|0x0c|0x11|0x50|0x66|0x41|0x5e|0x10|0x03|
+
+  Pool Heater on
+  To 0x38 | HEX: 0x10|0x02|0x38|0x0c|0x19|0x50|0x66|0x41|0x66|0x10|0x03|
+
+  Spa Heater Enabled
+  To 0x38 | HEX: 0x10|0x02|0x38|0x0c|0x00|0x50|0x66|0xff|0x0b|0x10|0x03|
+  To 0x38 | HEX: 0x10|0x02|0x38|0x0c|0x1a|0x50|0x66|0x53|0x79|0x10|0x03|
+  To 0x00 | HEX: 0x10|0x02|0x00|0x0d|0x00|0x53|0x00|0x72|0x10|0x03|
+
+  Spa Heater on
+  To 0x38 | HEX: 0x10|0x02|0x38|0x0c|0x1a|0x50|0x66|0x53|0x79|0x10|0x03|
+  To 0x00 | HEX: 0x10|0x02|0x00|0x0d|0x08|0x53|0x00|0x7a|0x10|0x03|
+
+  Offline
+  To 0x00 | HEX: 0x10|0x02|0x00|0x0d|0x14|0x53|0x00|0x86|0x10|0x03|
+  To 0x38 | HEX: 0x10|0x02|0x38|0x0c|0x1a|0x50|0x66|0x53|0x79|0x10|0x03|
+  To 0x00 | HEX: 0x10|0x02|0x00|0x0d|0x10|0x00|0x53|0x00|0x82|0x10|0x03|
+  To 0x38 | HEX: 0x10|0x02|0x38|0x0c|0x1a|0x50|0x66|0x53|0x79|0x10|0x03|
+  */
+
   char msg[1024];
   int length = 0;
 
@@ -955,7 +990,19 @@ bool processPacketFromJandyChemFeeder(unsigned char *packet_buffer, int packet_l
     // if we are not going to print the packet as debug, print it here
     logPacket(DJAN_LOG, LOG_INFO, packet_buffer, packet_length, true);
   }
-  
+  /*
+  Debug: JandyDvce: From ChemL : 0x00 of type Unknown '0x21' | HEX: 0x10|0x02|0x00|0x21|0x02|0x4b|0x00|0x46|0x00|0x00|0xc6|0x10|0x03|
+  Info: JandyDvce: Last panel info : pH=7.000000, ORP=750
+  */
+  if (packet_buffer[3] == 0x21) {
+    float ph = packet_buffer[7] / 10.0f;
+    int orp = packet_buffer[5] * 10;
+    bool phFeedActive = packet_buffer[8] == 0x01?true:false;
+    bool orpFeedActive = packet_buffer[9] == 0x01?true:false;
+    if (shouldPrintJAndyDebugPacket()) {
+      LOG(DJAN_LOG, LOG_INFO, "Initial decode to : pH=%f, ORP=%d, ph feeder runing=%d, orp feeder running=%d",ph, orp, phFeedActive, orpFeedActive);
+    }
+  }
   /*
   I think the below may be accurate
   ph_setpoint  = float(raw_data[8]) / 10
@@ -1257,6 +1304,213 @@ bool processPacketFromJandyLight(unsigned char *packet_buffer, int packet_length
   return true;
 }
 
+  
+  // Look for status packet.  It's probably the same as allbutton and serial adapter protocols.
+  // Status | HEX: 0x10|0x02|0x??|0x02|0x00|0x50|0x01|0x10|0x04|0xc1|0x10|0x03|
+  // 0x?? would be to 0x00 (because sent to server). So use previous_packet_to to get the from.
+  // previous_packet_to = 0x28,0x29,0x2a,0x2b.   (B) and 0x2a (D)
+
+  /*
+  
+  Jandy AquaLink RS-485 Remote Power Center Addressing & Relay Mapping
+====================================================================
+
+1. Why 4 IDs (0x28-0x2B) Exist for 3 Remote Panels
+--------------------------------------------------
+Jandy allocates RS-485 device IDs in blocks of 4 because each board uses a 2-bit
+jumper configuration (W1 and W2) to set the lower 2 bits of the address:
+
+Jumper (W1 / W2) | RS-485 ID | Assigned Relay Bank     | System Role
+-----------------|-----------|-------------------------|-----------------------------------------
+None (Open/Open) | 0x28      | Primary (Filter+Aux1-7) | Primary Master (0x00) - Unused on bus
+W1 Installed     | 0x29      | Bank B (Aux B1 - B8)    | Remote Power Center 1
+W2 Installed     | 0x2A      | Bank C (Aux C1 - C8)    | Remote Power Center 2
+W1 + W2          | 0x2B      | Bank D (Aux D1 - D8)    | Remote Power Center 3
+
+Note: Because the Primary CPU (0x00) handles its own onboard relays internally,
+0x28 is never polled over the RS-485 bus, leaving 0x29, 0x2A, and 0x2B for up
+to 3 external remote power centers.
+
+
+2. 4-Circuit vs. 8-Circuit Remote Boards
+----------------------------------------
+There are no distinct RS-485 IDs for 4-circuit boards vs. 8-circuit boards.
+The protocol always transmits an 8-bit (1-byte) relay bitmask per bank:
+
+- 8-Circuit Remote Board (e.g., 6613 / 6614-LD):
+  Uses all 8 bits (Bits 0-7) of its assigned bank (B1-B8, C1-C8, or D1-D8).
+
+- 4-Circuit Remote Board (e.g., 6612F / 4-relay PCB):
+  Uses the exact same RS-485 ID (0x29, 0x2A, or 0x2B), but only populates the
+  first 4 physical relay drivers (Bits 0-3 -> B1-B4, C1-C4, or D1-D4). Bits 4-7
+  have no physical relay hardware attached.
+
+- System Totals (RS12, RS16, RS24, RS32):
+  The Primary CPU firmware restricts which circuits appear in the UI (e.g.,
+  an RS12 only exposes Aux B1-B4 on ID 0x29), while the underlying RS-485
+  bus polling and 8-bit relay mask structure remain identical.
+
+  */
+
+  /*
+  Jandy AquaLink RS: Combo/Only vs. Dual Equipment Scaling
+========================================================
+
+Power Centers Active            | Total  | Combo / Only System     | Dual Equipment System
+(Primary + Remote RS-485 IDs)   | Relays | (1 Filter Pump + Aux)   | (2 Filter Pumps + Aux)
+--------------------------------|--------|-------------------------|-------------------------
+1 (Primary only)                | 8      | RS 8    (1 + 7 Aux)     | RS 2/6  (2 + 6 Aux)
+2 (Primary + 0x29 [4-relay])    | 12     | RS 12   (1 + 11 Aux)    | RS 2/10 (2 + 10 Aux)
+2 (Primary + 0x29 [8-relay])    | 16     | RS 16   (1 + 15 Aux)    | RS 2/14 (2 + 14 Aux)
+3 (Primary + 0x29, 0x2A)        | 24     | RS 24   (1 + 23 Aux)    | RS 2/22 (2 + 22 Aux)
+4 (Primary + 0x29, 0x2A, 0x2B)  | 32     | RS 32   (1 + 31 Aux)    | RS 2/30 (2 + 30 Aux)
+
+Notes for Protocol Parsing:
+- Primary board uses 1 relay for Filter Pump on Combo/Only models (leaving 7 Aux),
+  or 2 relays for Pool/Spa Filter Pumps on Dual models (leaving 6 Aux).
+- Base CPU Model IDs in DevStatus (0x13) do not change when 0x2A or 0x2B are added:
+  an RS 16 CPU (7202 Combo / 7215 Only) scales to RS 24/32, and a Dual 2/14 CPU
+  (7217) scales to RS 2/22 and RS 2/30 as additional remote boards respond on the bus.
+
+  */
+  
+  /*
+  
+  AqualinkD button config, blindly maps aqdata->aqbuttons[index] index = 13 to 32 for these buttons.
+  
+  It is viable to not have remote power center / banks in order.  ie only D or B & D.
+  Seen on an RS16 Combo rev T.1 with B & D but no C (#575): the panel keeps each bank on its own serial
+  adapter ID's (B=0x1c-0x23, C=0x24-0x2b, D=0x2c-0x33) even if a bank before it is missing.
+  So find the button by that ID (rssd_code) and not by position.
+  
+  ***** RS16 start index=13 led=20
+  ***** RS24 start index=17 led=24
+  ***** RS32 start index=25 led=32
+  ***** RS32 end = 32 led=39
+  
+  */
+
+
+/*
+
+Nothing on / request B1 (Aux 8 on) / status with B1 on /
+1894369391 Remaux.exe   master -> dev 0x28 (len=6)      To 0x28 | HEX: 0x10|0x02|0x28|0x02|0x01|0x00|0x00|0x00|0x00|0x3d|0x10|0x03|
+1894369392 Remaux.exe   dev 0x28 -> master (tx=1 len=3) To 0x00 | HEX: 0x10|0x02|0x00|0x01|0x00|0x00|0x13|0x10|0x03|
+1894372704 Remaux.exe   master -> dev 0x28 (len=6)      To 0x28 | HEX: 0x10|0x02|0x28|0x02|0x01|0x00|0x00|0x00|0x00|0x3d|0x10|0x03|
+1894372704 Remaux.exe   dev 0x28 -> master (tx=1 len=3) To 0x00 | HEX: 0x10|0x02|0x00|0x01|0x00|0x00|0x13|0x10|0x03|
+1894373713 Remaux.exe   master -> dev 0x28 (len=3)      To 0x28 | HEX: 0x10|0x02|0x28|0x09|0x01|0x01|0x45|0x10|0x03|
+1894373714 Remaux.exe   dev 0x28 -> master (tx=1 len=3) To 0x00 | HEX: 0x10|0x02|0x00|0x01|0x01|0x00|0x14|0x10|0x03|
+1894376543 Remaux.exe   master -> dev 0x28 (len=6)      To 0x28 | HEX: 0x10|0x02|0x28|0x02|0x41|0x00|0x00|0x00|0x00|0x7d|0x10|0x03|
+1894376544 Remaux.exe   dev 0x28 -> master (tx=1 len=3) To 0x00 | HEX: 0x10|0x02|0x00|0x01|0x01|0x00|0x14|0x10|0x03|
+1894379906 Remaux.exe   master -> dev 0x28 (len=6)      To 0x28 | HEX: 0x10|0x02|0x28|0x02|0x41|0x00|0x00|0x00|0x00|0x7d|0x10|0x03|
+1894379906 Remaux.exe   dev 0x28 -> master (tx=1 len=3) To 0x00 | HEX: 0x10|0x02|0x00|0x01|0x01|0x00|0x14|0x10|0x03|
+
+
+Nothing on.
+1893754499 Remaux.exe   master -> dev 0x28 (len=6)      To 0x28 | HEX: 0x10|0x02|0x28|0x02|0x01|0x00|0x00|0x00|0x00|0x3d|0x10|0x03|
+
+Request to turn on B1 (Aux8 )
+1893754499 Remaux.exe   dev 0x28 -> master (tx=1 len=3) To 0x00 | HEX: 0x10|0x02|0x00|0x01|0x00|0x00|0x13|0x10|0x03|
+1893756147 Remaux.exe   master -> dev 0x28 (len=3)      To 0x28 | HEX: 0x10|0x02|0x28|0x09|0x01|0x01|0x45|0x10|0x03|
+1893756147 Remaux.exe   dev 0x28 -> master (tx=1 len=3) To 0x00 | HEX: 0x10|0x02|0x00|0x01|0x01|0x00|0x14|0x10|0x03|
+
+Status with B1 on.
+1893759978 Remaux.exe   master -> dev 0x28 (len=6)      To 0x28 | HEX: 0x10|0x02|0x28|0x02|0x41|0x00|0x00|0x00|0x00|0x7d|0x10|0x03|
+
+Request to turn B1 off
+1894003781 Remaux.exe   dev 0x28 -> master (tx=1 len=3) To 0x00 | HEX: 0x10|0x02|0x00|0x01|0x01|0x00|0x14|0x10|0x03|
+1894005432 Remaux.exe   master -> dev 0x28 (len=3)      To 0x28 | HEX: 0x10|0x02|0x28|0x09|0x01|0x00|0x44|0x10|0x03|
+1894005434 Remaux.exe   dev 0x28 -> master (tx=1 len=3) To 0x00 | HEX: 0x10|0x02|0x00|0x01|0x00|0x00|0x13|0x10|0x03|
+-----------
+Nothing on.
+1894068425 Remaux.exe   master -> dev 0x28 (len=6)      To 0x28 | HEX: 0x10|0x02|0x28|0x02|0x01|0x00|0x00|0x00|0x00|0x3d|0x10|0x03|
+
+Request to turn on B2 (Aux9 )
+1894068425 Remaux.exe   dev 0x28 -> master (tx=1 len=3) To 0x00 | HEX: 0x10|0x02|0x00|0x01|0x00|0x00|0x13|0x10|0x03|
+1894069440 Remaux.exe   master -> dev 0x28 (len=3)      To 0x28 | HEX: 0x10|0x02|0x28|0x09|0x02|0x01|0x46|0x10|0x03|
+1894069440 Remaux.exe   dev 0x28 -> master (tx=1 len=3) To 0x00 | HEX: 0x10|0x02|0x00|0x01|0x02|0x00|0x15|0x10|0x03|
+
+Status with B2 on.
+1894072158 Remaux.exe   master -> dev 0x28 (len=6)      To 0x28 | HEX: 0x10|0x02|0x28|0x02|0x01|0x01|0x00|0x00|0x00|0x3e|0x10|0x03|
+
+Request to turn B2 off
+1894134123 Remaux.exe   dev 0x28 -> master (tx=1 len=3) To 0x00 | HEX: 0x10|0x02|0x00|0x01|0x02|0x00|0x15|0x10|0x03|
+1894135126 Remaux.exe   master -> dev 0x28 (len=3)      To 0x28 | HEX: 0x10|0x02|0x28|0x09|0x02|0x00|0x45|0x10|0x03|
+1894135127 Remaux.exe   dev 0x28 -> master (tx=1 len=3) To 0x00 | HEX: 0x10|0x02|0x00|0x01|0x00|0x00|0x13|0x10|0x03|
+
+*/
+
+// LED numbers are 1-based. Two bits per LED, four LEDs per byte.
+static inline bool rpcLedIsOn(const unsigned char *leds, int led)
+{
+  return ((leds[(led - 1) / 4] >> (((led - 1) % 4) * 2)) & 0x03) == 0x01;
+}
+
+bool processPacketToRemotePowerCenter(unsigned char *packet_buffer, int packet_length, struct aqualinkdata *aqdata)
+{
+  char relay_log[256] = {0};
+  size_t log_pos = 0;
+
+  // Main panel sends status TO remote (kind-a odd), but set them enabled if see message.
+
+  // 0x02 = status: 5 bytes of LED bits at [4..8]
+  if (packet_buffer[3] != 0x02 || packet_length < 12)
+    return true;
+
+  /* // Not needed
+  switch (packet_buffer[PKT_DEST]) {
+    case 0x28: SET_MASK(aqdata->remote_panels, RMT_PWRCTR_1B); break;
+    case 0x29: SET_MASK(aqdata->remote_panels, RMT_PWRCTR_2C); break;
+    case 0x2a: SET_MASK(aqdata->remote_panels, RMT_PWRCTR_3D); break;
+  }
+  */
+
+  const unsigned char *leds = &packet_buffer[4];
+  int bank = packet_buffer[PKT_DEST] - 0x28; // by address, whichever banks are fitted: 0=B 1=C 2=D
+  if (bank < 0 || bank > 2)
+    return true;
+
+  for (int relay = (bank == 0 ? 5 : 1); relay <= 8; relay++) { // B1-B4 already come from AllButton
+    // B1=AUX8 ... D8=AUX31. A panel_type without this bank has no matching button, so nothing is set.
+    unsigned char rssd_code = RS_SA_AUX8 + (8 * bank) + (relay - 1);
+    int idx = 0;
+    while (idx < aqdata->total_buttons && aqdata->aqbuttons[idx].rssd_code != rssd_code)
+      idx++;
+    if (idx >= aqdata->total_buttons)
+      continue;
+
+    int led_idx = relay + 3;
+    bool is_on = rpcLedIsOn(leds, led_idx);
+    SET_IF_CHANGED(aqdata->aqbuttons[idx].led->state, (is_on ? ON : OFF), aqdata->is_dirty);
+    
+    if (shouldPrintJAndyDebugPacket() && log_pos < sizeof(relay_log) - 1) {
+      int n = snprintf(relay_log + log_pos, sizeof(relay_log) - log_pos, "%s%d=%s",log_pos > 0 ? " " : "",led_idx,is_on ? "ON" : "OFF");
+      if (n < 0)
+        break;
+      log_pos += ((size_t)n < sizeof(relay_log) - log_pos) ? (size_t)n : (sizeof(relay_log) - log_pos - 1);
+    }
+    //aqdata->aqbuttons[idx].led->state = rpcLedIsOn(leds, relay + 3) ? ON : OFF;
+  }
+
+  if (shouldPrintJAndyDebugPacket() && log_pos > 0) {
+    LOG(DJAN_LOG, LOG_DEBUG, "Remote Power Center %s circuits: %s\n",packet_buffer[PKT_DEST]==0x28?"(1st - B)":(packet_buffer[PKT_DEST]==0x29?"(2nd - C)":"(3rd - D)"), relay_log);
+  }
+
+  return true;
+}
+
+
+
+
+bool processPacketFromRemotePowerCenter(unsigned char *packet_buffer, int packet_length,
+                                        struct aqualinkdata *aqdata,
+                                        const unsigned char previous_packet_to)
+{
+
+
+
+  return true;
+}
 
 /*
 

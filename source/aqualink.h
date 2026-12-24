@@ -10,12 +10,30 @@
 #include "sensors.h"
 //#include "aq_panel.h"  // Moved to later in file to overcome circular dependency. (crappy I know)
 
+// Turn off the historical RS16 panel update  
+#define NO_RS16_ALLB_UPDATE
+#define NO_RS16_ONET_UPDATE
+#define NO_RS16_IAQT_UPDATE
+
+
+// INJECT_PASSIVE_SERIAL_PORT This should never be set on a build release, so trap it.
+#ifndef AQ_RELEASE
+#define INJECT_PASSIVE_SERIAL_PORT // Add a 2nd serial port that can be used to inject packets into the system without interfering with the main serial port.  This is useful for testing and debugging.
+#endif
+
 #define DPRINTF(format, ...) printf("%s:%d: " format, __FILE__, __LINE__, ##__VA_ARGS__)
 //#define DPRINTF(format, ...)
 
-#define isMASK_SET(bitmask, mask) ((bitmask & mask) == mask)
-#define setMASK(bitmask, mask)    (bitmask |= mask)
-#define removeMASK(bitmask, mask) (bitmask &= ~mask)
+#define SET_MASK(bitmask, mask)   ((bitmask) |= (mask))
+#define setMASK(bitmask, mask)   ((bitmask) |= (mask))
+#define isMASK_SET(bitmask, mask) (((bitmask) & (mask)) == (mask))
+#define removeMASK(bitmask, mask) ((bitmask) &= ~(mask))
+
+// Need to rename all the above in code to the below.
+#define MASK_IS_SET(bitmask, mask)   (((bitmask) & (mask)) == (mask))
+#define MASK_SET(bitmask, mask)      ((bitmask) |= (mask))
+#define MASK_CLEAR(bitmask, mask)    ((bitmask) &= ~(mask))
+
 
 #define SIGRESTART SIGUSR1
 #define SIGRUPGRADE SIGUSR2
@@ -178,7 +196,8 @@ typedef enum action_type {
   LIGHT_MODE,
   LIGHT_BRIGHTNESS,
   LIGHT_RGB,
-  DATE_TIME
+  DATE_TIME,
+  DATE_TIME_SYNC
 } action_type;
 
 struct action {
@@ -250,6 +269,11 @@ typedef enum panel_vsp_status
 #define ERROR_NO_DEVICE_ID  ( 1 << 8 )                    // maybe covered in NOT_CONNECTED
 #define ERROR_SERIAL        ( 1 << 9 )
 
+
+#define RMT_PWRCTR_0A       ( 1 << 0 ) // Master (not sure if to use for RS12 / 16??)
+#define RMT_PWRCTR_1B       ( 1 << 1 )
+#define RMT_PWRCTR_2C       ( 1 << 2 )
+#define RMT_PWRCTR_3D       ( 1 << 3 )
 
 /*
 #define INSTALLDEVRELEASE  ( 1 << 0 )
@@ -336,14 +360,35 @@ typedef enum {
 typedef struct clightd
 {
   clight_type lightType;
+  clight_type lightColorModes; // if lightType=0 then this can be used to define different colormodes for AqualinkD UI's
   aqkey *button;
   unsigned char lightID; // RS485 ID (only Jandy infinate watercolor)
   int currentValue;
   int lastValue;         // Used for AqualinkD self programming
-  int brightness;        // Last known brightness (LC_JANDYINFINATE only, from 0x31 response)
-  int red;               // Last set RGB red channel (LC_JANDYINFINATE, optimistic)
-  int green;             // Last set RGB green channel
-  int blue;              // Last set RGB blue channel
+
+  /* Shared memory block for light-type-specific parameters */
+  union {
+    struct {
+      int brightness;        // Last known brightness (LC_JANDYINFINATE only, from 0x31 response)
+      int red;               // Last set RGB red channel (LC_JANDYINFINATE, optimistic)
+      int green;             // Last set RGB green channel
+      int blue;              // Last set RGB blue channel
+    };
+    struct {
+      int initialOn;         // Initial stabilization duration (seconds)
+      int resetOff;          // Duration OFF required for mode reset (seconds)
+      float pulseOnOff;      // Pulse toggle interval (seconds/milliseconds)
+    };
+  };
+
+  //int brightness;        // Last known brightness (LC_JANDYINFINATE only, from 0x31 response)
+  //int red;               // Last set RGB red channel (LC_JANDYINFINATE, optimistic)
+  //int green;             // Last set RGB green channel
+  //int blue;              // Last set RGB blue channel
+  // Need to add below
+  // initialON
+  // restOFF
+  // pulseONOFF 
   aqledstate RSSDstate;  // state from rs serial adapter
 } clight_detail;
 
@@ -460,8 +505,8 @@ struct aqualinkdata
   char panel_rev[AQ_MSGLEN];    // From panel
   char panel_cpu[AQ_MSGLEN];    // From panel
   char panel_string[AQ_MSGLEN]; // This is from actual PANEL not aqualinkd's config
-  uint16_t panel_support_options;
-
+  uint32_t panel_support_options;
+  //uint16_t remote_panels; // We don;t need this any more
   char date[AQ_MSGLEN];
   char time[AQ_MSGLEN];
   char last_message[AQ_MSGLONGLEN+1]; // Last ascii message from panel - allbutton (or PDA) protocol
@@ -538,8 +583,10 @@ struct aqualinkdata
   #endif
 
 
+#if !(defined(NO_RS16_ALLB_UPDATE) && defined(NO_RS16_ONET_UPDATE) && defined(NO_RS16_IAQT_UPDATE))
   int rs16_vbutton_start;
   int rs16_vbutton_end;
+#endif
 
   #ifdef AQ_PDA
   int pool_heater_index;

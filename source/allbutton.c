@@ -160,7 +160,7 @@ void setUnits(char *msg, struct aqualinkdata *aqdata)
 int16_t  RS16_endswithLEDstate(char *msg, struct aqualinkdata *aqdata)
 {
   char *sp;
-  int i;
+
   aqledstate state = LED_S_UNKNOWN;
 
   //if (_aqconfig_.rs_panel_size < 16)
@@ -184,9 +184,10 @@ int16_t  RS16_endswithLEDstate(char *msg, struct aqualinkdata *aqdata)
   if (state == LED_S_UNKNOWN)
     return false;
 
+#ifndef NO_RS16_ALLB_UPDATE
   // Only need to start at Aux B5->B8 (12-15)
   // Loop over only aqdata->aqbuttons[13] to aqdata->aqbuttons[16]
-  for (i = aqdata->rs16_vbutton_start; i <= aqdata->rs16_vbutton_end; i++) {
+  for (int i = aqdata->rs16_vbutton_start; i <= aqdata->rs16_vbutton_end; i++) {
     //TOTAL_BUTTONS
     if ( stristr(msg, aqdata->aqbuttons[i].label) != NULL) {
       //aqdata->aqbuttons[i].led->state = state;
@@ -210,6 +211,7 @@ int16_t  RS16_endswithLEDstate(char *msg, struct aqualinkdata *aqdata)
       
     }
   }
+#endif
 
   return false;
 }
@@ -347,8 +349,7 @@ void _processMessage(char *message, struct aqualinkdata *aqdata, bool reset)
       SET_IF_CHANGED(aqdata->battery, OK, aqdata->is_dirty);
 
 
-    //if ( _aqconfig_.rs_panel_size >= 16) {
-    //if ( (int)PANEL_SIZE >= 16) { // NSF No idea why this fails on RS-4, but it does.  Come back and find out why
+#ifndef NO_RS16_ALLB_UPDATE
     if ( PANEL_SIZE() >= 16 ) {
       //printf("Panel size %d What the fuck am I doing here\n",PANEL_SIZE());
       if ((msg_loop & MSG_RS13BUTTON) != MSG_RS13BUTTON)
@@ -360,7 +361,7 @@ void _processMessage(char *message, struct aqualinkdata *aqdata, bool reset)
       if ((msg_loop & MSG_RS16BUTTON) != MSG_RS16BUTTON)
         SET_IF_CHANGED(aqdata->aqbuttons[16].led->state, OFF, aqdata->is_dirty);
     }
-
+#endif
     msg_loop = 0;
     return;
   }
@@ -502,20 +503,22 @@ void _processMessage(char *message, struct aqualinkdata *aqdata, bool reset)
     //strcpy(aqdata->date, msg);
     SET_IF_CHANGED_STRCPY(aqdata->date, msg, aqdata->is_dirty);
   }
-  else if (stristr(msg, MSG_SWG_PCT) != NULL) 
+  //else if (stristr(msg, MSG_SWG_PCT) != NULL || stristr(msg, MSG_SWG_PCT2) != NULL)
+  else if (contains_either(msg, MSG_SWG_PCT, MSG_SWG_PCT2))
   {
-    if (strncasecmp(msg, MSG_SWG_PCT, MSG_SWG_PCT_LEN) == 0 && strncasecmp(msg, "AQUAPURE HRS", 12) != 0) {
+    if ((strncasecmp(msg, MSG_SWG_PCT, MSG_SWG_PCT_LEN) == 0 || strncasecmp(msg, MSG_SWG_PCT2, MSG_SWG_PCT_LEN) == 0) && strncasecmp(msg, "AQUAPURE HRS", 12) != 0) {
       changeSWGpercent(aqdata, atoi(msg + MSG_SWG_PCT_LEN));
     } 
     else if (strncasecmp(msg, "AQUAPURE HRS", 12) != 0 && strncasecmp(msg, "SET AQUAPURE", 12) != 0) 
     {
-      if (strcasestr(msg, MSG_SWG_NO_FLOW) != NULL)
+      
+      if (contains_either(msg, MSG_SWG_NO_FLOW, MSG_SWG_NO_FLOW2))
         setSWGdeviceStatus(aqdata, ALLBUTTON, SWG_STATUS_NO_FLOW);
-      else if (strcasestr(msg, MSG_SWG_LOW_SALT) != NULL)
+      else if (contains_either(msg, MSG_SWG_LOW_SALT, MSG_SWG_LOW_SALT2))
         setSWGdeviceStatus(aqdata, ALLBUTTON, SWG_STATUS_LOW_SALT);
-      else if (strcasestr(msg, MSG_SWG_HIGH_SALT) != NULL)
+      else if (contains_either(msg, MSG_SWG_HIGH_SALT, MSG_SWG_HIGH_SALT2))
         setSWGdeviceStatus(aqdata, ALLBUTTON, SWG_STATUS_HI_SALT);
-      else if (strcasestr(msg, MSG_SWG_FAULT) != NULL)
+      else if (contains_either(msg, MSG_SWG_FAULT, MSG_SWG_FAULT2))
         setSWGdeviceStatus(aqdata, ALLBUTTON, SWG_STATUS_GENFAULT);
         //setSWGdeviceStatus(aqdata, ALLBUTTON, SWG_STATUS_CHECK_PCB);
       
