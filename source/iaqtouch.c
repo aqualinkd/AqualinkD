@@ -1111,7 +1111,11 @@ if not programming && poll packet {
       //LOG(IAQT_LOG,LOG_DEBUG, "Poll counter = %d\n",_pollCnt);
 
       if (_currentPage == IAQ_PAGE_HOME) {
-        iaqt_queue_cmd(KEY_IAQTCH_HOMEP_KEY08); // This is "other devices on/off" page
+        // This is "other devices on/off" page. It goes out in this poll's ACK, and the panel starts the new page
+        // about 24 ms later. Stop reporting HOME now: a programming thread that reads HOME in that gap presses
+        // this same key again, and the panel takes it on Devices #1 as a device button (KEY_IAQTCH_KEY08).
+        if (iaqt_queue_cmd(KEY_IAQTCH_HOMEP_KEY08))
+          _currentPage = NUL;
         _pollCnt = 0;
       }
 
