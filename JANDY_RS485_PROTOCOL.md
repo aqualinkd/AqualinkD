@@ -2,7 +2,11 @@
 
 ## Overview
 
-This document describes the Jandy RS485 serial communication protocol used by Aqualink control systems to communicate with various pool and spa equipment on the RS485 network. This protocol is reverse-engineered from the AqualinkD project's source code analysis.
+This document describes the Jandy RS485 communication protocol used by Aqualink control systems and associated pool equipment.
+
+The protocol documentation is based primarily on independent observation and analysis of RS485 communications captured from physical equipment, including captures contributed by other equipment owners. 
+
+The protocol documentation and AqualinkD implementation are independently developed and are not based on Jandy source code, firmware, or proprietary implementation materials.
 
 The RS485 protocol is used by the following Jandy/Pentair systems:
 - Aqualink RS8, RS12, RS16 (and variants)
