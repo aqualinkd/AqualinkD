@@ -3043,6 +3043,8 @@ if (totalSeconds < 0) totalSeconds = 0;
                 } else {
                   html = html + '<option value="' + V_RPM + '" ' + cs_isSelected("RPM", val1, val2) + '>RPM</option>';
                 }
+              } else if (deviceobj.type_ext == "on_only") {
+                html = '<option value="' + V_ON + '"">On</option>';
               }
               break
             case "setpoint_thermo":
@@ -3439,11 +3441,13 @@ if (totalSeconds < 0) totalSeconds = 0;
     function check_devices(data) {
       _temperature_units = data['temp_units'];
       _scheduler_devices_json = [];
+
       data['devices'].sort(deviceSort);
       for (var obj in data['devices']) {
 
         if ((data['devices'][obj].type == "switch" || data['devices'][obj].type == "switch_vsp" || data['devices'][obj].type.substr(0,8) == "setpoint" ) && data['devices'][obj].name != "NONE") {
           _scheduler_devices_json.push(data['devices'][obj]);
+          //console.log(_scheduler_devices_json);
         }
 
         if (document.getElementById(data['devices'][obj].id) == null) {
@@ -3471,6 +3475,14 @@ if (totalSeconds < 0) totalSeconds = 0;
           }
         }
       }
+
+      _scheduler_devices_json.push({
+        type: "switch",
+        id: "set_date_time_sync",
+        name: "Sync Data & Time",
+        type: "switch",
+        type_ext: "on_only"
+      });
     }
 
     function get_appropriate_ws_url() {

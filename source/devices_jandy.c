@@ -957,6 +957,7 @@ bool processPacketFromJandyLXHeater(unsigned char *packet_buffer, int packet_len
 
 bool processPacketToJandyChemFeeder(unsigned char *packet_buffer, int packet_length, struct aqualinkdata *aqdata)
 {
+  if (packet_buffer[PKT_CMD] == CMD_PROBE) {return false;}
   /*
   char msg[1024];
   int length = 0;
