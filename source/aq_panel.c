@@ -1240,13 +1240,18 @@ void initPanelButtons(struct aqualinkdata *aqdata, bool rs, int size, bool combo
     //SET_MASK(aqdata->remote_panels, RMT_PWRCTR_0A); // Master panel is remote panel at first ID 
 
     // AUX4 to AUX7 use different LED index & button key codes on RS12 & 16, so reset them
+    // New LEDs, so they need to be unknown as well (0 is ON).
     aqdata->aqbuttons[index-4].led = &aqdata->aqualinkleds[2-1]; // Change
+    aqdata->aqbuttons[index-4].led->state = LED_S_UNKNOWN;
     aqdata->aqbuttons[index-4].code = KEY_RS16_AUX4;
     aqdata->aqbuttons[index-3].led = &aqdata->aqualinkleds[11-1]; // Change
+    aqdata->aqbuttons[index-3].led->state = LED_S_UNKNOWN;
     aqdata->aqbuttons[index-3].code = KEY_RS16_AUX5;
     aqdata->aqbuttons[index-2].led = &aqdata->aqualinkleds[10-1]; // Change
+    aqdata->aqbuttons[index-2].led->state = LED_S_UNKNOWN;
     aqdata->aqbuttons[index-2].code = KEY_RS16_AUX6;
     aqdata->aqbuttons[index-1].led = &aqdata->aqualinkleds[9-1]; // change
+    aqdata->aqbuttons[index-1].led->state = LED_S_UNKNOWN;
     aqdata->aqbuttons[index-1].code = KEY_RS16_AUX7;
 
     aqdata->aqbuttons[index].led = &aqdata->aqualinkleds[8-1];
@@ -2198,6 +2203,17 @@ void programDeviceLightMode(struct aqualinkdata *aqdata, int value, int deviceIn
 }
 
 
+// AllButton keys toggle, so pressing one before the first LED status can turn off something that's on.
+static bool isWaitingForLEDstatus(struct aqualinkdata *aqdata, const aqkey *button)
+{
+  if (isPDA_PANEL || isVBUTTON(button->special_mask))
+    return false;
+
+  // Buttons that aren't in the status (4 LEDs per byte) go by the pump, which always is.
+  bool in_status = (button->led - aqdata->aqualinkleds) < AQ_PSTLEN * 4;
+  return (in_status ? button : &aqdata->aqbuttons[PUMP_INDEX])->led->state == LED_S_UNKNOWN;
+}
+
 /*
    deviceIndex = button index on button list (or pumpIndex for VSP action_types)
    value = value to set (0=off 1=on, or value for setpoints / rpm / timer) action_type will depend on this value 
@@ -2225,6 +2241,13 @@ bool panel_device_request(struct aqualinkdata *aqdata, action_type type, int dev
                           getActionName(type),
                           value, 
                           getRequestName(source));
+  }
+
+  if ((type == ON_OFF || type == TIMER || type == TIMER_SEC || type == LIGHT_BRIGHTNESS || type == LIGHT_RGB || type == LIGHT_MODE) &&
+      isWaitingForLEDstatus(aqdata, &aqdata->aqbuttons[deviceIndex])) {
+    LOG(PANL_LOG,LOG_WARNING, "Haven't read the state of '%s' from the panel yet, ignoring request from '%s'\n",
+                          aqdata->aqbuttons[deviceIndex].name, getRequestName(source));
+    return false;
   }
 
   switch (type) {

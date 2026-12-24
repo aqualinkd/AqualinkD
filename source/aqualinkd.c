@@ -878,8 +878,8 @@ void main_loop()
   _aqualink_data.swg_led_state = LED_S_UNKNOWN;
   _aqualink_data.swg_delayed_percent = TEMP_UNKNOWN;
   _aqualink_data.temp_units = UNKNOWN;
-  _aqualink_data.service_mode_state = OFF;
-  _aqualink_data.frz_protect_state = OFF;
+  _aqualink_data.service_mode_state = LED_S_UNKNOWN;
+  _aqualink_data.frz_protect_state = LED_S_UNKNOWN;
   _aqualink_data.battery = OK;
   _aqualink_data.open_websockets = 0;
   _aqualink_data.ph = TEMP_UNKNOWN;
@@ -1159,6 +1159,8 @@ void main_loop()
 #ifdef AQ_PDA
   if (isPDA_PANEL) {
     init_pda(&_aqualink_data);
+    _aqualink_data.service_mode_state = OFF; // PDA only reads these when they're on
+    _aqualink_data.frz_protect_state = OFF;
     if (_aqconfig_.extended_device_id != 0x00)
     {
       LOG(AQUA_LOG,LOG_ERR, "Aqualink daemon can't use extended_device_id in PDA mode, ignoring value '0x%02hhx' from cfg\n",_aqconfig_.extended_device_id);

@@ -239,6 +239,7 @@ void _processMessage(char *message, struct aqualinkdata *aqdata, bool reset)
   static int16_t msg_loop = 0;
   static aqledstate default_frz_protect_state = OFF;
   static bool boostInLastLoop = false;
+  static bool loop_started = false;
   // NSF replace message with msg
 
   int16_t rs16;
@@ -260,7 +261,13 @@ void _processMessage(char *message, struct aqualinkdata *aqdata, bool reset)
     strcpy(aqdata->last_message, msg);
     LOG(ALLB_LOG,LOG_INFO, "RS Message :- '%s'\n", msg);
     // Just set this to off, it will re-set since it'll be the only message we get if on
-    aqdata->service_mode_state = OFF;
+    if (aqdata->service_mode_state != LED_S_UNKNOWN)
+      aqdata->service_mode_state = OFF;
+  } else if (!loop_started) {
+    // We joined part way through this loop, so a message missing from it doesn't mean anything yet.
+    loop_started = true;
+    msg_loop = 0;
+    return;
   } else {
     //aqdata->display_message = NULL;
     //aqdata->last_display_message[0] = ' ';
@@ -269,7 +276,7 @@ void _processMessage(char *message, struct aqualinkdata *aqdata, bool reset)
 
     // Anything that wasn't on during the last set of messages, turn off
     if ((msg_loop & MSG_FREEZE) != MSG_FREEZE) {
-      if (aqdata->frz_protect_state != default_frz_protect_state) {
+      if (aqdata->frz_protect_state != default_frz_protect_state && aqdata->frz_protect_state != LED_S_UNKNOWN) {
         LOG(ALLB_LOG,LOG_INFO, "Freeze protect turned off\n");
         event_happened_set_device_state(AQS_FRZ_PROTECT_OFF, aqdata);
         // Add code to check Pump if to turn it on (was scheduled) ie time now is inbetween ON / OFF schedule 
@@ -279,7 +286,7 @@ void _processMessage(char *message, struct aqualinkdata *aqdata, bool reset)
 
     if ((msg_loop & MSG_SERVICE) != MSG_SERVICE &&
         (msg_loop & MSG_TIMEOUT) != MSG_TIMEOUT ) {
-      aqdata->service_mode_state = OFF; // IF we get this message then Service / Timeout is off
+      SET_IF_CHANGED(aqdata->service_mode_state, OFF, aqdata->is_dirty); // IF we get this message then Service / Timeout is off
     }
 
     // Removed aqdata->swg_led_state check from below if, so SWG can be found if read_SWG_rs584 is off.
