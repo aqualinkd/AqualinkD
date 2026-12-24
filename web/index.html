@@ -1286,7 +1286,26 @@
       } else {
         image.src = _config.background_image["url"+_theme];
       }
+
+      // Register resize observer only once
+      if (!window.backgroundResizeHandler) {
+        window.backgroundResizeHandler = true;
+        window.addEventListener("resize", () => {
+          resetBackgroundSize();
+        });
+      }
     }
+
+    function resetBackgroundSize() {
+      const outside = document.getElementById('body_wrap');
+      const inside = document.getElementById('wrapper');
+
+      const insideH = inside.scrollHeight;
+      const h = window.innerHeight;
+
+      outside.style.height = Math.max(insideH + 40, h) + 'px';
+    }
+    /*
     // If the grid continer is larger than the page container, increase page so background looks nice
     // also reduce size if needed on page rotate.
     function resetBackgroundSize() {
@@ -1306,8 +1325,9 @@
           outside.style.height = ((insideH > h) ? (insideH + 40) + 'px' : h + 'px');
           //alert("w:"+w+" h:"+h+" inH:"+insideH+" outH:"+outsideH+"\nUsed:"+outside.style.height);
         }
+        console.log("w:"+w+" h:"+h+" inH:"+insideH+" outH:"+outsideH+"\nUsed:"+outside.style.height);
       } catch (e) {}
-    }
+    }*/
 
     function endPress(id) {
       //pressEvent = 0;

@@ -1321,6 +1321,7 @@ uriAtype action_URI(request_source from, const char *URI, int uri_length, float 
     // Allbutton is only programmer that synnc time very accuratly.
      if(isRS_PANEL) {
       panel_device_request(_aqualink_data, DATE_TIME_SYNC, 0, 0, from);
+      return uActioned;
      } else {
       LOG(NET_LOG,LOG_WARNING, "PDA Not supported yet\n");
      }
