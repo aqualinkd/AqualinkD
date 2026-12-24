@@ -1640,6 +1640,42 @@ void cancel_menu()
 }
 
 /*
+* Returns the result of stristr if there is a match that respects a leading '^'.
+* Returns NULL otherwise.
+*/
+
+static char* compareAndCareStrings(struct aqualinkdata *aqdata, const char* original, const char* search)
+{
+  if (original != NULL) {
+    char* ptr = stristr(aqdata->last_message, search);
+    if (ptr != NULL) { // match
+      LOG(ALLB_LOG, LOG_DEBUG, "String MATCH '%s'\n", search);
+      if (search == original) // match & don't care if first char
+        return ptr;
+      else if (ptr == aqdata->last_message) // match & do care if first char
+        return ptr;
+    }
+  }
+  return NULL;
+}
+
+/*
+* Returns the entire string UNLESS there is a caret (^) character at the front. If so, everything after that is returned.
+* Example: "^Hello World" returns "Hello World".
+*/
+
+static const char* stripCaretFromFrontOfString(const char* str)
+{
+  if (str != NULL) {
+    if (str[0] == '^')
+      return &str[1];
+    else
+      return str;
+  }
+  return NULL;
+}
+
+/*
 * added functionality, if start of string is ^ use that as must start with in comparison
 */
 
@@ -1647,65 +1683,35 @@ bool waitForEitherMessage(struct aqualinkdata *aqdata, const char* message1, con
 {
   //LOG(ALLB_LOG, LOG_DEBUG, "waitForMessage %s %d %d\n",message,numMessageReceived,cmd);
   waitfor_queue2empty();  // MAke sure the last command was sent
-  int i=0;
   pthread_mutex_lock(&aqdata->active_thread.thread_mutex);
-  const char* msgS1 = "";
-  const char* msgS2 = "";
+
+  const char* msgS1 = stripCaretFromFrontOfString(message1);
+  const char* msgS2 = stripCaretFromFrontOfString(message2);
   char* ptr = NULL;
-  
-  
-  if (message1 != NULL) {
-    if (message1[0] == '^')
-      msgS1 = &message1[1];
-    else
-      msgS1 = message1;
-  }
-  if (message2 != NULL) {
-    if (message2[0] == '^')
-      msgS2 = &message2[1];
-    else
-      msgS2 = message2;
-  }
-  
+
+  int i = 0;
   while( ++i <= numMessageReceived)
   {
     LOG(ALLB_LOG, LOG_DEBUG, "loop %d of %d looking for '%s' OR '%s' received message1 '%s'\n",i,numMessageReceived,message1,message2,aqdata->last_message);
-    
-    if (message1 != NULL) {
-      ptr = stristr(aqdata->last_message, msgS1);
-      if (ptr != NULL) { // match
-        LOG(ALLB_LOG, LOG_DEBUG, "String MATCH '%s'\n", msgS1);
-        if (msgS1 == message1) // match & don't care if first char
-          break;
-        else if (ptr == aqdata->last_message) // match & do care if first char
-          break;
-      }
-    }
-    if (message2 != NULL) {
-      ptr = stristr(aqdata->last_message, msgS2);
-      if (ptr != NULL) { // match
-        LOG(ALLB_LOG, LOG_DEBUG, "String MATCH '%s'\n", msgS2);
-        if (msgS2 == message2) // match & don't care if first char
-          break;
-        else if (ptr == aqdata->last_message) // match & do care if first char
-          break;
-      }
-    }
-    
+
+    if (NULL != (ptr = compareAndCareStrings(aqdata, message1, msgS1))) break;
+    if (NULL != (ptr = compareAndCareStrings(aqdata, message2, msgS2))) break;
+
     //LOG(ALLB_LOG, LOG_DEBUG, "looking for '%s' received message1 '%s'\n",message1,aqdata->last_message);
     pthread_cond_wait(&aqdata->active_thread.thread_cond, &aqdata->active_thread.thread_mutex);
     //LOG(ALLB_LOG, LOG_DEBUG, "loop %d of %d looking for '%s' received message1 '%s'\n",i,numMessageReceived,message1,aqdata->last_message);
   }
-  
-  pthread_mutex_unlock(&aqdata->active_thread.thread_mutex);
-  
+
   if (message1 != NULL && message2 != NULL && ptr == NULL) {
     //logmessage1(LOG_ERR, "Could not select MENU of Aqualink control panel\n");
     LOG(ALLB_LOG, LOG_ERR, "Did not find '%s'\n",message1);
+    pthread_mutex_unlock(&aqdata->active_thread.thread_mutex);
     return false;
   }
   LOG(ALLB_LOG, LOG_DEBUG, "Found message1 '%s' or '%s' in '%s'\n",message1,message2,aqdata->last_message);
-  
+
+  pthread_mutex_unlock(&aqdata->active_thread.thread_mutex);
+
   return true;
 }
 
@@ -1719,16 +1725,9 @@ bool waitForMessage(struct aqualinkdata *aqdata, const char* message, int numMes
 
   int i=0;
   pthread_mutex_lock(&aqdata->active_thread.thread_mutex);
-  const char* msgS;
+  const char* msgS = stripCaretFromFrontOfString(message);
   char* ptr = NULL;
-  
-  if (message != NULL) {
-    if (message[0] == '^')
-      msgS = &message[1];
-    else
-      msgS = message;
-  }
-  
+
   while( ++i <= numMessageReceived)
   {
     if (message != NULL)
@@ -1736,35 +1735,27 @@ bool waitForMessage(struct aqualinkdata *aqdata, const char* message, int numMes
     else
       LOG(ALLB_LOG, LOG_DEBUG, "loop %d of %d waiting for next message, last message received '%s'\n",i,numMessageReceived,aqdata->last_message);
 
-    if (message != NULL) {
-      ptr = stristr(aqdata->last_message, msgS);
-      if (ptr != NULL) { // match
-        LOG(ALLB_LOG, LOG_DEBUG, "String MATCH\n");
-        if (msgS == message) // match & don't care if first char
-          break;
-        else if (ptr == aqdata->last_message) // match & do care if first char
-          break;
-      }
-    }
-    
+    if (NULL != (ptr = compareAndCareStrings(aqdata, message, msgS))) break;
+
     //LOG(ALLB_LOG, LOG_DEBUG, "looking for '%s' received message '%s'\n",message,aqdata->last_message);
     //LOG(ALLB_LOG, LOG_DEBUG, "*** pthread_cond_wait() sleep\n");
     pthread_cond_wait(&aqdata->active_thread.thread_cond, &aqdata->active_thread.thread_mutex);
     //LOG(ALLB_LOG, LOG_DEBUG, "*** pthread_cond_wait() wake\n");
     //LOG(ALLB_LOG, LOG_DEBUG, "loop %d of %d looking for '%s' received message '%s'\n",i,numMessageReceived,message,aqdata->last_message);
   }
-  
-  pthread_mutex_unlock(&aqdata->active_thread.thread_mutex);
-  
+
   if (message != NULL && ptr == NULL) {
     //LOG(ALLB_LOG, LOG_ERR, "Could not select MENU of Aqualink control panel\n");
     LOG(ALLB_LOG, LOG_DEBUG, "did not find '%s'\n",message);
+    pthread_mutex_unlock(&aqdata->active_thread.thread_mutex);
     return false;
   } else if (message != NULL)
     LOG(ALLB_LOG, LOG_DEBUG, "found message '%s' in '%s'\n",message,aqdata->last_message);
   else
     LOG(ALLB_LOG, LOG_DEBUG, "waited for %d message(s)\n",numMessageReceived);
-  
+
+  pthread_mutex_unlock(&aqdata->active_thread.thread_mutex);
+
   return true;
 }
 
