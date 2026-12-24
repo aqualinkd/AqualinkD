@@ -395,7 +395,6 @@ bool _broadcast_systemd_logmessages(bool aqMgrActive, bool reOpenStaleConnection
           free(cursor);
           cursor = new_cursor;
         }
-      }
     }
   }
   if (rtn < 0) {
