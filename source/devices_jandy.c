@@ -652,6 +652,9 @@ bool processPacketFromJandyPump(unsigned char *packet_buffer, int packet_length,
         LOG(DJAN_LOG, LOG_INFO, "Jandy Pump Status message = RPM %d\n",( (packet_buffer[EP_HI_B_RPM] * 256) + packet_buffer[EP_LO_B_RPM]) / 4 );
         //aqdata->pumps[i].rpm = ( (packet_buffer[EP_HI_B_RPM] * 256) + packet_buffer[EP_LO_B_RPM] ) / 4;
         SET_IF_CHANGED(aqdata->pumps[i].rpm, ( (packet_buffer[EP_HI_B_RPM] * 256) + packet_buffer[EP_LO_B_RPM] ) / 4, aqdata->is_dirty);
+        // It's back, or there's no OneTouch, iAQ Touch or PDA page to say it's running
+        if (aqdata->pumps[i].pStatus == PS_OFFLINE || (aqdata->pumps[i].rpm > 0 && !isONET_ENABLED && !isIAQT_ENABLED && !isPDA_PANEL))
+          SET_IF_CHANGED(aqdata->pumps[i].pStatus, PS_OK, aqdata->is_dirty);
         found=true;
       }
     }
@@ -677,10 +680,35 @@ bool processPacketFromJandyPump(unsigned char *packet_buffer, int packet_length,
   return false;
 }
 
+static void jandyPumpStopped(struct aqualinkdata *aqdata, pump_detail *pump, panel_vsp_status status)
+{
+  SET_IF_CHANGED(pump->rpm, PUMP_OFF_RPM, aqdata->is_dirty);
+  SET_IF_CHANGED(pump->watts, PUMP_OFF_WAT, aqdata->is_dirty);
+  SET_IF_CHANGED(pump->pStatus, status, aqdata->is_dirty);
+}
+
+// A pump can still answer the panel for some seconds after it's turned off, so don't wait for a missing reply.
+void jandyPumpTurnedOff(struct aqualinkdata *aqdata, const aqled *led)
+{
+  for (int i = 0; i < aqdata->num_pumps; i++) {
+    if (aqdata->pumps[i].prclType == JANDY && aqdata->pumps[i].button->led == led)
+      jandyPumpStopped(aqdata, &aqdata->pumps[i], PS_OFF);
+  }
+}
+
 void processMissingAckPacketFromJandyPump(unsigned char destination, struct aqualinkdata *aqdata, const unsigned char previous_packet_to)
 {
-  // Do nothing for the moment.
-  return;
+  // A pump doesn't reply to the first requests after it's turned on, so it's only offline if it was running.
+  for (int i = 0; i < aqdata->num_pumps; i++) {
+    if (aqdata->pumps[i].prclType == JANDY && aqdata->pumps[i].pumpID == destination) {
+      panel_vsp_status status = aqdata->pumps[i].pStatus;
+      if (aqdata->pumps[i].button->led->state != ON)
+        status = PS_OFF;
+      else if (status == PS_OK || status == PS_PRIMING)
+        status = PS_OFFLINE;
+      jandyPumpStopped(aqdata, &aqdata->pumps[i], status);
+    }
+  }
 }
 
 int getPumpStatus(int pumpIndex, struct aqualinkdata *aqdata)
