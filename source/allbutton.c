@@ -69,6 +69,8 @@ void processLEDstate(struct aqualinkdata *aqdata, unsigned char *packet, logmask
         SET_IF_CHANGED(aqdata->aqualinkleds[i].state, ON, aqdata->is_dirty);
       }else{
         //aqdata->aqualinkleds[i].state = OFF;
+        if (READ_RSDEV_ePUMP && aqdata->aqualinkleds[i].state != OFF)
+          jandyPumpTurnedOff(aqdata, &aqdata->aqualinkleds[i]);
         SET_IF_CHANGED(aqdata->aqualinkleds[i].state, OFF, aqdata->is_dirty);
       }
 
