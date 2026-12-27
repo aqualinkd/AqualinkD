@@ -929,6 +929,9 @@ const char *ptypeName(program_type type)
     case AQ_SET_TIME:
       return "Set time";
     break;
+    case AQ_SET_DATE_TIME_SYNC:
+      return "Set time (sync)";
+    break;
     case AQ_SET_POOL_HEATER_TEMP:
       return "Set Pool heater setpoint";
     break;

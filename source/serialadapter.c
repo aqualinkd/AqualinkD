@@ -31,6 +31,7 @@ unsigned char getPoolSP[] = {0x00,0x01,RS_SA_POOLSP,0x05};
 unsigned char getPoolSP2[] = {0x00,0x01,RS_SA_POOLSP2,0x05};
 unsigned char getSpaSP[] = {0x00,0x01,RS_SA_SPASP,0x05};
 unsigned char getModel[] = {0x00,0x01,RS_SA_MODEL,0x05};
+unsigned char getOpMode[] = {0x00,0x01,RS_SA_OPMODE,0x05};
 
 /*
 unsigned char getAux12[] = {0x00,0x01,0x00,RS_SA_AUX12};
@@ -305,6 +306,7 @@ void get_aqualink_rssadapter_colorlight_statuses(struct aqualinkdata *aqdata)
 
 void get_aqualink_rssadapter_setpoints() {
   //push_rssa_cmd(getModel);
+  push_rssa_cmd(getOpMode);
   push_rssa_cmd(getUnits);
   push_rssa_cmd(getPoolSP);
   
@@ -388,6 +390,11 @@ bool process_rssadapter_packet(unsigned char *packet, int length, struct aqualin
     }
     else
     {
+      // If we are in service mode, keep polling
+      if (aqdata->service_mode_state != ON) {
+        push_rssa_cmd(getOpMode);
+      }
+
       push_rssa_cmd(getPoolSP);
 
       if (!isSINGLE_DEV_PANEL)
@@ -433,7 +440,17 @@ bool process_rssadapter_packet(unsigned char *packet, int length, struct aqualin
       } else {
         LOG(RSSA_LOG,LOG_NOTICE,"Panel Model Number: %d\n",model_num);
       }
-
+    } else if (packet[4] == RS_SA_OPMODE) {
+      if ( packet[6] == 0x00) {
+        LOG(RSSA_LOG,LOG_INFO,"Operating Mode is AUTO\n");
+        SET_IF_CHANGED(aqdata->service_mode_state, OFF, aqdata->is_dirty);
+      } else if ( packet[6] == 0x01) {
+        LOG(RSSA_LOG,LOG_INFO,"Operating Mode is SERVICE\n");
+        SET_IF_CHANGED(aqdata->service_mode_state, ON, aqdata->is_dirty);
+      } if ( packet[6] == 0x02) {
+        LOG(RSSA_LOG,LOG_INFO,"Operating Mode is TIMEOUT\n");
+        SET_IF_CHANGED(aqdata->service_mode_state, ON, aqdata->is_dirty);
+      }
     } else if (packet[4] == RS_SA_UNITS) {
       if (packet[6] == 0x01) {
         LOG(RSSA_LOG,LOG_INFO,"Units are Deg C\n");
@@ -1523,7 +1540,7 @@ Debug:   RS Serial: To 0x48 of type   RSSA DevStatus | HEX: 0x10|0x02|0x48|0x13|
 
 Pump OFF
 Debug:   RS Serial: To 0x00 of type              Ack | HEX: 0x10|0x02|0x00|0x01|0x00|0x0c|0x1f|0x10|0x03|
-Debug:   RS Serial: To 0x48 of type   RSSA DevStatus | HEX: 0x10|0x02|0x48|0x13|0x03|0x00|0x00|0x0c|0x7c|0x10|0x03|
+Debug:   RS Serial: To 0x48 of type   RSSA DevStatus | HEX: 0x10|0x02|0xRS_SA_OPMODE48|0x13|0x03|0x00|0x00|0x0c|0x7c|0x10|0x03|
 
 Pump Flash
 Debug:   RS Serial: To 0x00 of type              Ack | HEX: 0x10|0x02|0x00|0x01|0x00|0x0c|0x1f|0x10|0x03|
@@ -1541,6 +1558,30 @@ Debug:   RS Serial: To 0x48 of type   RSSA DevStatus | HEX: 0x10|0x02|0x48|0x13|
 Solar Heat Off
 Debug:   RS Serial: To 0x00 of type              Ack | HEX: 0x10|0x02|0x00|0x01|0x00|0x12|0x25|0x10|0x03|
 Debug:   RS Serial: To 0x48 of type   RSSA DevStatus | HEX: 0x10|0x02|0x48|0x13|0x03|0x00|0x00|0x12|0x82|0x10|0x03|
+
+
+
+
+*/
+
+
+
+/*
+
+
+There are some other commands we need to find as mentioned here.
+
+https://store.controlworks.com/product_resources/documentation/Jandy_Module_Help_v6.2.pdf
+
+Extended Device Commands (Rev R+ / Adapter D01.5+)
+
+Version 6.2 of the ControlWorks module also exposes extended commands supported on newer AquaLink RS firmware for OneTouch macros, Jandy LED color lights, AquaPure SWGs, variable-speed pumps, and ChemLink controllers:
+• #1TOUCH=1..6 — Triggers OneTouch macros 1 through 6.
+• #LIGHT=x — Steps or selects color modes for Jandy WaterColors / Pentair SAm/SAL LED lights on assigned auxiliaries.
+• #VSP1..#VSP4 — Queries or selects preset speeds (1–8) on Jandy ePumps / variable-speed pumps.
+• #CHLRP=xx / #CHLRS=xx — Sets AquaPure chlorinator output percentage for Pool or Spa.
+• #SALT? — Queries AquaPure salinity level (PPM).
+• #PH? / #ORP? / #FEED — Queries ChemLink pH/ORP readings or triggers manual chemical feed.
 
 
 
