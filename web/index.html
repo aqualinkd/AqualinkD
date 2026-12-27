@@ -152,9 +152,12 @@
       border-radius: 20px;
       justify-content: center;
       align-items: center;
-      /*width: 650px;*/
-      min-width: 660px;
-      max-width: 680px;
+      /* Never larger than the screen, cs_fitPane() sets the heights */
+      box-sizing: border-box;
+      width: 704px;
+      max-width: calc(100vw - 16px);
+      overflow: auto;
+      overscroll-behavior: contain;
       padding: 10px;
 
      
@@ -175,6 +178,72 @@
       overflow-y: auto;
       /*max-height: 100px;*/
       width: 665px;
+      overscroll-behavior: contain;
+    }
+
+    /* Narrow screens, show each schedule as a labelled block rather than a wide table row */
+    @media (max-width: 719px) {
+      #cronschedules-main, #cronschedules-main > tbody, #cronschedules-main > tbody > tr,
+      #cronschedules-main > tbody > tr > td, #cronschedules-main > tbody > tr > th,
+      #cronschedules, #cronschedules > tbody {
+        display: block;
+        width: 100%;
+      }
+      #cronschedules-main > tbody > tr.sc_tablerowhidden, #cronschedules-main > tbody > tr.cs_headrow,
+      #cronschedules > tbody > tr.sc_tablerowhidden {
+        display: none;
+      }
+      #cronschedules-main th { box-sizing: border-box; padding: 6px 44px; }
+      #scheduler_options_pane .scheduler_table { width: 100%; }
+      #scheduler_options_pane .pane_close_button {
+        width: 40px !important;
+        height: 40px !important;
+        font-size: 20px !important;
+      }
+      .cs_buttonrow .options_button { min-width: 76px; height: 40px; }
+      #cronschedules > tbody > tr.cs_row {
+        display: grid;
+        grid-template-columns: repeat(20, 1fr);
+        gap: 6px;
+        padding: 8px 2px;
+        border-bottom: 1px solid var(--options_pane_bordercolor);
+      }
+      .cs_row > td {
+        grid-column: span 4;
+        min-width: 0;
+        font-size: 11px;
+        text-align: left;
+      }
+      .cs_row > td::before { display: block; }
+      .cs_row > td:nth-child(1)::before { content: "Enable"; }
+      .cs_row > td:nth-child(2)::before { content: "Minute"; }
+      .cs_row > td:nth-child(3)::before { content: "Hour"; }
+      .cs_row > td:nth-child(4)::before { content: "Day/Mth"; }
+      .cs_row > td:nth-child(5)::before { content: "Month"; }
+      .cs_row > td:nth-child(6)::before { content: "Day/Wk"; }
+      .cs_row > td:nth-child(7)::before { content: "Device"; }
+      .cs_row > td:nth-child(8)::before { content: "Cmd"; }
+      .cs_row > td:nth-child(9)::before { content: "Value"; }
+      .cs_row > td:nth-child(10)::before { content: "Del"; }
+      /* First line enable, device, delete.  Second is time.  Third command and value */
+      .cs_row > td:nth-child(1) { order: 1; }
+      .cs_row > td:nth-child(7) { order: 2; grid-column: span 12; }
+      .cs_row > td:nth-child(10) { order: 3; }
+      .cs_row > td:nth-child(3) { order: 4; }
+      .cs_row > td:nth-child(2) { order: 5; }
+      .cs_row > td:nth-child(4) { order: 6; }
+      .cs_row > td:nth-child(5) { order: 7; }
+      .cs_row > td:nth-child(6) { order: 8; }
+      .cs_row > td:nth-child(8) { order: 9; grid-column: span 10; }
+      .cs_row > td:nth-child(9) { order: 10; grid-column: span 10; }
+      .cs_row > td:has(> input[type="hidden"]) { visibility: hidden; }
+      /* 16px stops iOS zooming in when a field is tapped */
+      .cs_row .cs_inputcell, .cs_row .cs_deletebutton {
+        box-sizing: border-box;
+        width: 100% !important;
+        height: 32px;
+        font-size: 16px;
+      }
     }
 
     .simulator_pane {
@@ -2318,6 +2387,7 @@ if (totalSeconds < 0) totalSeconds = 0;
         document.getElementById('dimmerlight_options').style.display = 'none';
         //document.getElementById('simulator_iframe').style.display = 'none';
         document.getElementById('wrapper').classList.remove("opaque");
+        cs_fitPane();
         return;
       }
       if (show == true) {
@@ -2736,6 +2806,7 @@ if (totalSeconds < 0) totalSeconds = 0;
           //showTileOptions(false, null, 'this');
           active_option.style.display = 'none';
           document.getElementById('wrapper').classList.remove("opaque");
+          cs_fitPane();
         }
       }
     }
@@ -2810,34 +2881,103 @@ if (totalSeconds < 0) totalSeconds = 0;
 
     function showScheduler(caller){
 
-      var height = Math.max(document.documentElement.clientHeight, window.innerHeight || 0);
-      //console.log("height = "+height+" - "+caller.id);
-      //console.log("Height="+height+", computedwidth="+getComputedStyle(document.querySelector('.scheduler_pane')).width+", clientWidth="+document.documentElement.clientWidth+", innerWidth="+window.innerWidth);
-
       if (typeof _enable_schedules === "undefined" || _enable_schedules != false)
       {
-        //if ( parseInt(getComputedStyle(document.querySelector('.scheduler_pane')).width) > Math.max(document.documentElement.clientWidth, window.innerWidth) || height < 300 ) {
-        // Really bad check, but works.  Should probably setup CSS variables for this.
-        if ( Math.max(document.documentElement.clientWidth, window.innerWidth) < 600 || height < 300) {
-        //alert("Sorry, Scheduler won't fit on screen\nPlease use a different device");
-          displayMessage("Scheduler won't fit on screen", 3);
-          return;
-        }
         import("./cronstrue.min.js");
         caller.setAttribute('type', 'scheduler');
         showTileOptions(true, caller.id);
 
-        //h=400;
-        document.getElementById("scheduler_options_pane").style.maxHeight = (height-40)+'px';
-        document.getElementById("scheduler_scrollabletable").style.maxHeight = (height-280)+'px';
-
-        const cs_table = document.getElementById('cronschedules');
-        if (cs_table) {
-          const tableObserver = new ResizeObserver(cs_synchronizeTableWidths);
-          tableObserver.observe(cs_table);
+        if (_cs_observer == null) {
+          _cs_observer = new ResizeObserver(cs_sizeChanged);
+          _cs_observer.observe(document.getElementById('cronschedules'));
+          _cs_observer.observe(document.getElementById('scheduler_options_pane'));
+          window.addEventListener('resize', cs_fitPane);
         }
-       
+        cs_fitPane();
       }
+    }
+
+    var _cs_observer = null;
+    var _cs_frame = null;
+
+    function cs_sizeChanged() {
+      cs_synchronizeTableWidths();
+      window.requestAnimationFrame(cs_fitPane);
+    }
+
+    // Close without saving
+    function cs_cancel() {
+      showTileOptions(false);
+    }
+
+    // Limit the height of the schedule list, so the title and buttons always stay on screen.
+    function cs_fitPane() {
+      const pane = document.getElementById('scheduler_options_pane');
+      const list = document.getElementById('scheduler_scrollabletable');
+      const open = pane.offsetHeight > 0;  // 0 when hidden
+
+      cs_growFrame(open);
+      if (!open)
+        return;
+
+      const room = window.innerHeight - 20;
+      const scroll = list.scrollTop;
+      pane.style.maxHeight = 'none';
+      list.style.maxHeight = 'none';
+      const other = pane.offsetHeight - list.offsetHeight; // Everything but the list
+      list.style.maxHeight = Math.max(100, room - other) + 'px';
+      pane.style.maxHeight = room + 'px';
+      list.scrollTop = scroll;
+      cs_clipFrame(pane);
+    }
+
+    // aqmanager.html shows this page in a short iframe. While the scheduler is open let that iframe overlap
+    // the console below, clipped so only the scheduler (and not the rest of this page) covers the console.
+    function cs_getFrame() {
+      try {
+        const frame = window.frameElement;
+        return (frame != null && frame.id == 'aqd') ? frame : null;
+      } catch (e) {
+        return null; // Framed by another site
+      }
+    }
+
+    function cs_growFrame(open) {
+      const frame = cs_getFrame();
+      if (frame == null || (!open && _cs_frame == null))
+        return;
+      const holder = frame.parentNode;
+      const wrap = document.getElementById('body_wrap');
+      if (!open) {
+        frame.style.height = frame.style.clipPath = '';
+        holder.style.height = holder.style.position = holder.style.zIndex = '';
+        wrap.style.height = _cs_frame.wrapHeight;
+        _cs_frame = null;
+        return;
+      }
+      if (_cs_frame == null) {
+        _cs_frame = { height: frame.offsetHeight, wrapHeight: wrap.style.height };
+        holder.style.height = getComputedStyle(holder).height; // Stops the console moving
+        holder.style.position = 'relative';
+        holder.style.zIndex = 10;
+        wrap.style.height = wrap.offsetHeight + 'px';          // Stops the background resizing
+      }
+      const rect = frame.getBoundingClientRect();
+      const scale = (rect.height / frame.offsetHeight) || 1;   // aqmanager scales the iframe
+      const room = (window.parent.innerHeight - Math.max(0, rect.top) - 10) / scale;
+      frame.style.height = Math.max(_cs_frame.height, Math.floor(room)) + 'px';
+    }
+
+    function cs_clipFrame(pane) {
+      const frame = cs_getFrame();
+      if (frame == null || _cs_frame == null)
+        return;
+      const p = pane.getBoundingClientRect();
+      const W = frame.offsetWidth, H = _cs_frame.height, r = 20;
+      const L = p.left + frame.clientLeft, R = p.right + frame.clientLeft;
+      const T = p.top + frame.clientTop, B = p.bottom + frame.clientTop;
+      // Two shapes, what the iframe normally shows plus the scheduler pane
+      frame.style.clipPath = `path('M0 0H${W}V${H}H0Z M${L+r} ${T}H${R-r}A${r} ${r} 0 0 1 ${R} ${T+r}V${B-r}A${r} ${r} 0 0 1 ${R-r} ${B}H${L+r}A${r} ${r} 0 0 1 ${L} ${B-r}V${T+r}A${r} ${r} 0 0 1 ${L+r} ${T}Z')`;
     }
 
     function showSimulator(caller){
@@ -3028,6 +3168,9 @@ if (totalSeconds < 0) totalSeconds = 0;
 
         var row = table.insertRow(table.rows.length - CS_ROW_INDEX);
         row.innerHTML = html;
+        row.className = "cs_row";
+        if (device === "") // Added by the user, not loaded from AqualinkD
+          row.scrollIntoView({block: "nearest"});
         //console.log("add row "+index)
 
         // dummy an onchange event to the value input so they get hidded if needed.
@@ -4138,7 +4281,7 @@ function cs_synchronizeTableWidths() {
       <div id='scheduler_options_pane' class='scheduler_pane' onclick='event.stopPropagation();' style="display: flex; position: relative;">
         
         <div class="pane_close_button_contaner">
-          <input class="pane_close_button options_button" type="button" id="scheduler" onclick="showTileOptions(false, this.id);;" value="x"></input>
+          <input class="pane_close_button options_button" type="button" id="scheduler" onclick="cs_cancel();" value="x"></input>
         </div>
 
         <table id="cronschedules-main" class="sc_table" >
@@ -4152,7 +4295,7 @@ function cs_synchronizeTableWidths() {
           <tr>
              <td colspan="11" align="center" id="crontext" style="height: 22px">&nbsp;</td> 
           </tr>
-          <tr class="sc_tablehead">
+          <tr class="sc_tablehead cs_headrow">
               <td>Enable</td>
               <td>Minute</td>
               <td>Hour</td>
@@ -4178,10 +4321,12 @@ function cs_synchronizeTableWidths() {
             </td>
           <!-- HTML will be added here -->
           </tr>
-          <tr  class="sc_tablehead">
+          <tr class="sc_tablehead cs_buttonrow">
               <td colspan="11">
                   <input type="button" class="options_button" id="Add" value="Add" onclick="cs_addschedule(1,0,0,'*','*','*','','','');">
-                  &nbsp;&nbsp;&nbsp;&nbsp;
+                  &nbsp;&nbsp;
+                  <input type="button" class="options_button" id="scheduler_options_cancel" value="Cancel" onclick="cs_cancel();">
+                  &nbsp;&nbsp;
                   <input type="button" class="options_button" id="scheduler_options_close" value="Save" onclick="cs_createJSON();">
               </td>
           </tr>
