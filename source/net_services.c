@@ -704,7 +704,7 @@ void mqtt_broadcast_aqualinkstate(struct mg_connection *nc)
 
 //LOG(NET_LOG,LOG_INFO, "mqtt_broadcast_aqualinkstate: START\n");
 
-  if (_aqualink_data->service_mode_state != _last_mqtt_aqualinkdata.service_mode_state) {
+  if (_aqualink_data->service_mode_state != LED_S_UNKNOWN && _aqualink_data->service_mode_state != _last_mqtt_aqualinkdata.service_mode_state) {
      _last_mqtt_aqualinkdata.service_mode_state = _aqualink_data->service_mode_state;
      send_mqtt_string_msg(nc, SERVICE_MODE_TOPIC, _aqualink_data->service_mode_state==OFF?MQTT_OFF:(_aqualink_data->service_mode_state==FLASH?MQTT_FLASH:MQTT_ON));
   }
@@ -766,12 +766,10 @@ void mqtt_broadcast_aqualinkstate(struct mg_connection *nc)
     _last_mqtt_aqualinkdata.frz_protect_set_point = _aqualink_data->frz_protect_set_point;
     send_mqtt_setpoint_msg(nc, FREEZE_PROTECT, _aqualink_data->frz_protect_set_point);
     send_mqtt_string_msg(nc, FREEZE_PROTECT_ENABELED, MQTT_ON);
-    // Duplicate of below if statment.  NSF come back and check if necessary for startup.
-    send_mqtt_string_msg(nc, FREEZE_PROTECT, _aqualink_data->frz_protect_state==ON?MQTT_ON:MQTT_OFF);
-    _last_mqtt_aqualinkdata.frz_protect_state = _aqualink_data->frz_protect_state;
+    _last_mqtt_aqualinkdata.frz_protect_state = LED_S_UNKNOWN; // So the state is sent again below, once it's known
   }
 
-  if (_aqualink_data->frz_protect_state != _last_mqtt_aqualinkdata.frz_protect_state) {
+  if (_aqualink_data->frz_protect_state != LED_S_UNKNOWN && _aqualink_data->frz_protect_state != _last_mqtt_aqualinkdata.frz_protect_state) {
     _last_mqtt_aqualinkdata.frz_protect_state = _aqualink_data->frz_protect_state;
     send_mqtt_string_msg(nc, FREEZE_PROTECT, _aqualink_data->frz_protect_state==ON?MQTT_ON:MQTT_OFF);
     //send_mqtt_string_msg(nc, FREEZE_PROTECT_ENABELED, MQTT_ON);
@@ -1038,6 +1036,7 @@ const char actionName[][5] = {"MQTT", "API", "WS", "DZ"};
 #define NO_VSP_SUPPORT    "Pump VS programs not supported yet"
 #define PUMP_NOT_FOUND    "No matching Pump found"
 #define NO_DEVICE         "No matching Device found"
+#define NOT_READY         "Device state not read from the panel yet"
 #define INVALID_VALUE     "Invalid value"
 #define NOCHANGE_IGNORING "No change, device is already in that state"
 #define UNKNOWN_REQUEST   "Didn't understand request"
@@ -1422,7 +1421,10 @@ uriAtype action_URI(request_source from, const char *URI, int uri_length, float 
         found = true;
         //sprintf(buf,"%.0f",value);
         //set_light_mode(buf, i);
-        panel_device_request(_aqualink_data, LIGHT_MODE, i, value, from);
+        if (!panel_device_request(_aqualink_data, LIGHT_MODE, i, value, from)) {
+          *rtnmsg = NOT_READY;
+          return uBad;
+        }
         break;
       }
     }
@@ -1442,7 +1444,10 @@ uriAtype action_URI(request_source from, const char *URI, int uri_length, float 
                                _aqualink_data->aqbuttons[i].label, NULL))
       {
         found = true;
-        panel_device_request(_aqualink_data, LIGHT_BRIGHTNESS, i, value, from);
+        if (!panel_device_request(_aqualink_data, LIGHT_BRIGHTNESS, i, value, from)) {
+          *rtnmsg = NOT_READY;
+          return uBad;
+        }
         break;
       }
     }
@@ -1461,7 +1466,10 @@ uriAtype action_URI(request_source from, const char *URI, int uri_length, float 
                                _aqualink_data->aqbuttons[i].label, NULL))
       {
         found = true;
-        panel_device_request(_aqualink_data, LIGHT_RGB, i, (int)value, from);
+        if (!panel_device_request(_aqualink_data, LIGHT_RGB, i, (int)value, from)) {
+          *rtnmsg = NOT_READY;
+          return uBad;
+        }
         break;
       }
     }
@@ -1626,7 +1634,10 @@ uriAtype action_URI(request_source from, const char *URI, int uri_length, float 
         //create_panel_request(from, i, value, istimer);
         LOG(NET_LOG,LOG_INFO, "%d: MATCH %s to topic %.*s\n",from,_aqualink_data->aqbuttons[i].name,uri_length, URI);
         LOG(NET_LOG,LOG_INFO, "ri1=%.*s, segment length=%zu\n", (int)ri1_len, ri1, ri1_len );
-        panel_device_request(_aqualink_data, atype, i, value, from);
+        if (!panel_device_request(_aqualink_data, atype, i, value, from)) {
+          *rtnmsg = NOT_READY;
+          return uBad;
+        }
       }
     }
     if(!found) {
@@ -2235,7 +2246,8 @@ void action_mqtt_message(struct mg_connection *nc, struct mg_mqtt_message *msg) 
       } else {
         send_mqtt_string_msg(nc, FREEZE_PROTECT_ENABELED, MQTT_OFF);
       }
-      send_mqtt_string_msg(nc, FREEZE_PROTECT, _aqualink_data->frz_protect_state==ON?MQTT_ON:MQTT_OFF);
+      if (_aqualink_data->frz_protect_state != LED_S_UNKNOWN)
+        send_mqtt_string_msg(nc, FREEZE_PROTECT, _aqualink_data->frz_protect_state==ON?MQTT_ON:MQTT_OFF);
     } else if (  strncmp(&msg->topic.buf[offset], SWG_TOPIC, strlen(SWG_TOPIC)) == 0) {
       if (_aqualink_data->swg_led_state != LED_S_UNKNOWN) {
         send_mqtt_swg_state_msg(nc, SWG_TOPIC, _aqualink_data->swg_led_state);
