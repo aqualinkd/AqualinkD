@@ -107,6 +107,12 @@ int main(void) {
   ask(CMD_EPUMP_WATTS); no_reply();
   expect("turned off, only AllButton", 0, 0, PS_OFF);
 
+  // Off in the first status after AqualinkD starts.
+  pump_led.state = LED_S_UNKNOWN;
+  aq.pumps[0].rpm = aq.pumps[0].watts = TEMP_UNKNOWN;
+  leds(OFF);
+  expect("off at the start", 0, 0, PS_OFF);
+
   // The panel turns the light off while the pump still answers.
   for (int i = 0; i < 4; i++) {
     _aqconfig_.paneltype_mask = pages[i];
@@ -117,6 +123,13 @@ int main(void) {
     expect("still on", 2520, 1309, PS_OK);
     leds(OFF);
     expect("turned off, still answering", 0, 0, PS_OFF);
+    leds(ON);
+    aq.pumps[0].pStatus = PS_OK;
+    running();
+    pump_led.state = OFF; // Pre-set by AqualinkD's own request
+    running();
+    leds(OFF);
+    expect("turned off by AqualinkD", 0, 0, PS_OFF);
   }
   aq.pumps[0].pStatus = PS_OK;
   running();
