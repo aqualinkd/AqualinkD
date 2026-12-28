@@ -390,10 +390,8 @@ bool process_rssadapter_packet(unsigned char *packet, int length, struct aqualin
     }
     else
     {
-      // If we are in service mode, keep polling
-      if (aqdata->service_mode_state != ON) {
-        push_rssa_cmd(getOpMode);
-      }
+      // Also in service mode, that's how we see it end
+      push_rssa_cmd(getOpMode);
 
       push_rssa_cmd(getPoolSP);
 
@@ -447,9 +445,9 @@ bool process_rssadapter_packet(unsigned char *packet, int length, struct aqualin
       } else if ( packet[6] == 0x01) {
         LOG(RSSA_LOG,LOG_INFO,"Operating Mode is SERVICE\n");
         SET_IF_CHANGED(aqdata->service_mode_state, ON, aqdata->is_dirty);
-      } if ( packet[6] == 0x02) {
+      } else if ( packet[6] == 0x02) {
         LOG(RSSA_LOG,LOG_INFO,"Operating Mode is TIMEOUT\n");
-        SET_IF_CHANGED(aqdata->service_mode_state, ON, aqdata->is_dirty);
+        SET_IF_CHANGED(aqdata->service_mode_state, FLASH, aqdata->is_dirty);
       }
     } else if (packet[4] == RS_SA_UNITS) {
       if (packet[6] == 0x01) {
