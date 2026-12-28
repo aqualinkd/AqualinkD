@@ -24,6 +24,8 @@ static unsigned char _rssa_out[4];
 //int _rssa_position = 0;
 
 unsigned char probe_reply[] = {0x00,0x01,0x00,0x05};
+//unsigned char probe_reply[] = {0x00,0x01,0x00,0x00};
+
 unsigned char rssa_null[]   = {0x00,0x01,0x00,0x00};
 
 unsigned char getUnits[] = {0x00,0x01,RS_SA_UNITS,0x05};
@@ -32,6 +34,9 @@ unsigned char getPoolSP2[] = {0x00,0x01,RS_SA_POOLSP2,0x05};
 unsigned char getSpaSP[] = {0x00,0x01,RS_SA_SPASP,0x05};
 unsigned char getModel[] = {0x00,0x01,RS_SA_MODEL,0x05};
 unsigned char getOpMode[] = {0x00,0x01,RS_SA_OPMODE,0x05};
+
+unsigned char setContinuousMode[] = {0x00,0x00,0x0f,0x35}; // This only seems to work with simulator.
+//unsigned char setContinuousMode[] = {0x00,0x00,0x0f,0x05}; // TEST, Making stuff up.
 
 /*
 unsigned char getAux12[] = {0x00,0x01,0x00,RS_SA_AUX12};
@@ -305,7 +310,10 @@ void get_aqualink_rssadapter_colorlight_statuses(struct aqualinkdata *aqdata)
 #endif
 
 void get_aqualink_rssadapter_setpoints() {
-  //push_rssa_cmd(getModel);
+//  push_rssa_cmd(getModel);
+//printf("************ SETTING ********************\n");
+  push_rssa_cmd(setContinuousMode);  // Leave it here as we need to find out why this only works on simulator.
+
   push_rssa_cmd(getOpMode);
   push_rssa_cmd(getUnits);
   push_rssa_cmd(getPoolSP);
@@ -391,7 +399,7 @@ bool process_rssadapter_packet(unsigned char *packet, int length, struct aqualin
     else
     {
       // If we are in service mode, keep polling
-      if (aqdata->service_mode_state != ON) {
+      if (aqdata->service_mode_state != OFF) {
         push_rssa_cmd(getOpMode);
       }
 
@@ -402,10 +410,12 @@ bool process_rssadapter_packet(unsigned char *packet, int length, struct aqualin
       else
         push_rssa_cmd(getPoolSP2);
       // No status LED's for these, so get them on a poll cycle
-      
+      // Don't need this any more, sending #COSMSGS=1 to serial adapter gives us instant updates
+      // NSF Once we get setContinuousMode working, we can remove the below.
       if (PANEL_SIZE() >= 14) push_get_aux_status_cmds(RS_SA_AUX12, RS_SA_AUX15);
       if (PANEL_SIZE() >= 22) push_get_aux_status_cmds(RS_SA_AUX16, RS_SA_AUX23);
       if (PANEL_SIZE() >= 30) push_get_aux_status_cmds(RS_SA_AUX24, RS_SA_AUX31);
+      
     }
     cnt = 0;
   }
@@ -447,9 +457,9 @@ bool process_rssadapter_packet(unsigned char *packet, int length, struct aqualin
       } else if ( packet[6] == 0x01) {
         LOG(RSSA_LOG,LOG_INFO,"Operating Mode is SERVICE\n");
         SET_IF_CHANGED(aqdata->service_mode_state, ON, aqdata->is_dirty);
-      } if ( packet[6] == 0x02) {
+      } else if ( packet[6] == 0x02) {
         LOG(RSSA_LOG,LOG_INFO,"Operating Mode is TIMEOUT\n");
-        SET_IF_CHANGED(aqdata->service_mode_state, ON, aqdata->is_dirty);
+        SET_IF_CHANGED(aqdata->service_mode_state, FLASH, aqdata->is_dirty);
       }
     } else if (packet[4] == RS_SA_UNITS) {
       if (packet[6] == 0x01) {
@@ -477,11 +487,11 @@ bool process_rssadapter_packet(unsigned char *packet, int length, struct aqualin
       rtn |= true;
     } else if (packet[4] == 0x03 || packet[4] == 0x02) { // 03 reply from query state, 02 reply from set state
       // These are device status messages
-
+      //bool actioned = false;
       for (int i=0; i < aqdata->num_lights; i++) {
         if (aqdata->lights[i].lightType != LC_PROGRAMABLE && 
             aqdata->lights[i].button->rssd_code == packet[7] ) {
-         
+          //actioned = true;
           // CHANGE TO DEBUG BEFORE RELEASE
           if (aqdata->lights[i].lightType == LC_DIMMER || aqdata->lights[i].lightType == LC_DIMMER2) {
             LOG(RSSA_LOG,LOG_DEBUG,"DimmerLight '%s' is %s, rawvalue 0x%02hhx  value '%d'%%\n",
@@ -530,6 +540,7 @@ bool process_rssadapter_packet(unsigned char *packet, int length, struct aqualin
       }
 
       if (packet[7] >= RS_SA_AUX12 && packet[7] <= RS_SA_AUX31) {
+      //if (!actioned) { // This if will process all button status, but we only need RS12 and above since we get upto RS12 from status messages.
         int auxnum = (packet[7] - RS_SA_AUX12) + 12;   // 12..31
         int btn    = buttonIndexFromRSSDcode(aqdata, packet[7]);
 
@@ -537,7 +548,18 @@ bool process_rssadapter_packet(unsigned char *packet, int length, struct aqualin
           LOG(RSSA_LOG, LOG_INFO, "AUX%d %d - %s = mapped to button '%s'\n", auxnum, packet[6], TEMP_decodeAuxStatus(packet[6]), aqdata->aqbuttons[btn].name);
           rtn |= setLEDstate(aqdata->aqbuttons[btn].led, packet[6], aqdata);
         }
-      }      
+      } else {
+        /*
+        char frame[1024];
+        sprintFrame(frame, 1024, packet, length);
+        LOG(RSSA_LOG,LOG_DEBUG,"State not decoded - %s",frame );
+        */
+      }     
+    } else {
+      // Unknown.
+      char frame[1024];
+      sprintFrame(frame, 1024, packet, length);
+      LOG(RSSA_LOG,LOG_DEBUG,"Not decoded - %s",frame );
     }
   }
 
@@ -1332,7 +1354,7 @@ Byte 6 value
 #SPA=1            0x10|0x02|0x00|0x01|0x81|0x0e|0xa2|0x10|0x03|  SPA=1    0x10|0x02|0x48|0x13|0x02|0x01|0x00|0x0e|0x7e|0x10|0x03|
 #SPA=0            0x10|0x02|0x00|0x01|0x80|0x0e|0xa1|0x10|0x03|  SPA=0    0x10|0x02|0x48|0x13|0x02|0x00|0x00|0x0e|0x7d|0x10|0x03|
 
-#WFALL     0x0f  0x10|0x02|0x00|0x01|0x00|0x0f|0x22|0x10|0x03|   // ?23 OPTION SWITCH NOT SET           0x10|0x02|0x48|0x13|0x02|0x00|0x0d|0x0f|0x8b|0x10|0x03|
+#WFALL     0x0f   0x10|0x02|0x00|0x01|0x00|0x0f|0x22|0x10|0x03|   // ?23 OPTION SWITCH NOT SET           0x10|0x02|0x48|0x13|0x02|0x00|0x0d|0x0f|0x8b|0x10|0x03|
 
 // More Complex examples, 2 messages when setting a value
 // first request
@@ -1584,8 +1606,47 @@ Version 6.2 of the ControlWorks module also exposes extended commands supported 
 • #PH? / #ORP? / #FEED — Queries ChemLink pH/ORP readings or triggers manual chemical feed.
 
 
+#COSMSGS=1 enable reporting of Changes Of State   -- Somewhere in below.
+0x10|0x02|0x00|0x00|0x0f|0x35|0x00|0x00|0x00|0x00|0x00|0x00|0x00|0x00|0x00|0x00|0x00|0x00|0x00|0x00|0x00|0x00|0x00|0x00|0x00|0x00|0x00|0x00|0x00|0x00|0x00|0x00|0x00|0x00|0x00|0x01|0x00|0x00|0x00|0x03|0x00|0x00|0x00|0x02|0x00|0x00|0x00|0x00|0x00|0x00|0x00|0x00|0x00|0x00|0x00|0x00|0x00|0x00|0x00|0
+Warning:AqualinkD: Nothing read on serial port
+looks like 0x10|0x02|0x00|0x00|0x0f|0x35|
+  HEX: 0x10|0x02|0x00|0x00|0x0f|0x35|0x00|0x00|0x00|0x00|0x00|0x00|
+
+Real Panel (and it doesn't seem to work)
+Debug:   RS Serial: Write Jandy   packet To 0x00 of type            Probe | HEX: 0x10|0x02|0x00|0x00|0x0f|0x35|0x56|0x10|0x03| 
+Debug:   RS Serial: Serial read 12 bytes
+Debug:   RS Serial: Read  Jandy   packet To 0x48 of type           Status | HEX: 0x10|0x02|0x48|0x02|0x00|0x10|0x00|0x00|0x00|0x6c|0x10|0x03| 
+
+Simulator and it does work.
+Debug:   RS Serial: Write Jandy   packet To 0x00 of type            Probe | HEX: 0x10|0x02|0x00|0x00|0x0f|0x35|0x56|0x10|0x03| 
+Debug:   RS Serial: Read  Jandy   packet To 0x48 of type RSSA SendCommand | HEX: 0x10|0x02|0x48|0x07|0x0f|0x70|0x10|0x03| 
+Debug:   RS SAdptr: Replying to 2nd command sequence
+Debug:   RS SAdptr: Pull from message queue, length 24 0x00|0x01|0x0d|0x05
+Debug:   RS SAdptr: Remove from message queue, length 23
+Debug:   RS Serial: Serial write 9 bytes
+Debug:   RS Serial: Write Jandy   packet To 0x00 of type   Ack w/ Command | HEX: 0x10|0x02|0x00|0x01|0x0d|0x05|0x25|0x10|0x03| 
+Debug:   RS Serial: Passive serial read 12 bytes
+Debug:   RS Serial: Passive serial read 9 bytes
+Debug:   RS Serial: Serial read 11 bytes
+Debug:   RS Serial: Read  Jandy   packet To 0x48 of type   RSSA DevStatus | HEX: 0x10|0x02|0x48|0x13|0x0f|0x00|0x0d|0x00|0x89|0x10|0x03| 
+Debug:   RS SAdptr: Not decoded - 0x10|0x02|0x48|0x13|0x0f|0x00|0x0d|0x00|0x89|0x10|0x03|
 
 
+#SALT? looks like
+0x10|0x02|0x00|0x00|0x10|0x00|0x05|
+
+#SPA?
+HEX: 0x10|0x02|0x00|0x00|0x00|0x0e|0x00|0x00|
+
+#VBAT?
+HEX: 0x10|0x02|0x00|0x00|0x0e|0x05|0x00|0x00|
+
+#PUMP?
+HEX: 0x10|0x02|0x00|0x00|0x00|0x0c|0x00|0x00|
+
+#SOLTMP?
+HEX: 0x10|0x02|0x00|0x00|0x0c|0x05|0x00|0x00|0x00|
 */
+
 
 #endif
