@@ -61,7 +61,8 @@ static struct timespec _last_serial_read_time;
  *    turn.  A busy real bus (the next real frame is always already waiting when get_packet() is called
  *    again) therefore can never starve the passive port.  Passive turns are not timed against the real
  *    bus: nothing can be, AqualinkD's own processing already takes longer than any sensible idle window.
- *    The cost is that a passive pair can land between a real poll and the real reply to it.
+ *  - after a real master->device frame that isn't for us, the real port gets a short time to deliver the reply
+ *    before passive gets its turn.  Otherwise a device that answered would look as if it hadn't.
  *  - after a passive master->device frame is returned, the reply is taken next (short grace wait that
  *    is abandoned the moment the real port has data).
  *  - nothing is ever written in response to a passive frame (see send_packet()).
@@ -72,6 +73,9 @@ static struct timespec _last_serial_read_time;
 #ifndef PASSIVE_REPLY_GRACE_MS
 #define PASSIVE_REPLY_GRACE_MS     5    // max wait for the reply following a passive master->device frame
 #endif
+#ifndef PASSIVE_REAL_REPLY_MS
+#define PASSIVE_REAL_REPLY_MS     30    // max wait for the real reply to a real master->device frame
+#endif
 #define PASSIVE_FRAME_TIMEOUT_MS 100    // passive frames arrive whole, a stall inside one means junk
 #define PASSIVE_REOPEN_SEC         5
 #define PASSIVE_SELECT_TIMEOUT_MS (SERIAL_READ_TIMEOUT_SEC * 1000)
@@ -79,6 +83,7 @@ static struct timespec _last_serial_read_time;
 static int  _passive_fd = -1;
 static bool _last_src_passive = false;        // last packet handed to the caller came from the passive port
 static bool _passive_reply_pending = false;   // last passive packet was master->device, reply is due next
+static bool _real_reply_pending = false;      // last real packet was master->device and not for us, reply is due next
 static bool _passive_open_warned = false;
 static struct timespec _passive_next_open;    // CLOCK_MONOTONIC, zero = try straight away
 static int  _real_streak = 0;                 // consecutive real frames served while passive data was waiting
@@ -102,6 +107,7 @@ static void passive_close(void)
     LOG(RSSD_LOG, LOG_NOTICE, "Closed passive serial port\n");
   }
   _passive_reply_pending = false;
+  _real_reply_pending = false;
   _last_src_passive = false;
 }
 
@@ -197,6 +203,18 @@ static int passive_choose_source(int realfd, bool *use_passive)
     }
     if (r < 0 && errno != EINTR)
       return -1;
+  }
+
+  if (_real_reply_pending) {
+    fd_set rs;
+    struct timeval tv;
+    _real_reply_pending = false;
+    FD_ZERO(&rs);
+    FD_SET(realfd, &rs);
+    tv.tv_sec = 0;
+    tv.tv_usec = PASSIVE_REAL_REPLY_MS * 1000;
+    if (select(realfd + 1, &rs, NULL, NULL, &tv) > 0)
+      return 1;
   }
 
   for (;;) {
@@ -1570,7 +1588,9 @@ int get_packet(int fd, unsigned char* packet)
       return 0;
 
     if (!use_passive) {
-      return get_packet_from(fd, packet, false);
+      rc = get_packet_from(fd, packet, false);
+      _real_reply_pending = (rc > 0 && !passive_packet_to_master(packet) && !passive_dest_is_ours(packet));
+      return rc;
     }
 
     rc = get_packet_from(_passive_fd, packet, true);
