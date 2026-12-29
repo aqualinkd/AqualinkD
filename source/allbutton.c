@@ -47,6 +47,8 @@ void processLEDstate(struct aqualinkdata *aqdata, unsigned char *packet, logmask
     // But for the moment, we don't need to speed up anything.
   }
 
+  unsigned char last_status[AQ_PSTLEN];
+  memcpy(last_status, aqdata->raw_status, AQ_PSTLEN);
   memcpy(aqdata->raw_status, packet + 4, AQ_PSTLEN);
 
   //debuglogPacket(ALLB_LOG, );
@@ -69,6 +71,9 @@ void processLEDstate(struct aqualinkdata *aqdata, unsigned char *packet, logmask
         SET_IF_CHANGED(aqdata->aqualinkleds[i].state, ON, aqdata->is_dirty);
       }else{
         //aqdata->aqualinkleds[i].state = OFF;
+        // Check the panel's last status too, the led may have been pre-set to off by our own request
+        if (READ_RSDEV_ePUMP && (aqdata->aqualinkleds[i].state != OFF || ((last_status[byte] >> bit) & 3) != 0))
+          jandyPumpTurnedOff(aqdata, &aqdata->aqualinkleds[i]);
         SET_IF_CHANGED(aqdata->aqualinkleds[i].state, OFF, aqdata->is_dirty);
       }
 

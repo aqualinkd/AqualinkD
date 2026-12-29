@@ -463,6 +463,9 @@ bool get_pumpinfo_from_menu(struct aqualinkdata *aqdata, int menuLineIdx, int pu
   }
   else if (rsm_strcmp(_menu[menuLineIdx + 1], "*** Priming ***") == 0){
     pStatus = PS_PRIMING;
+    if ( (cidx = rsm_charafterstr(_menu[menuLineIdx + 2], "Watts", AQ_MSGLEN)) != NULL ){
+      watts = rsm_atoi(cidx);
+    }
   }
   else if (rsm_strcmp(_menu[menuLineIdx + 1], "(Offline)") == 0){
     pStatus = PS_OFFLINE;
@@ -471,7 +474,7 @@ bool get_pumpinfo_from_menu(struct aqualinkdata *aqdata, int menuLineIdx, int pu
     pStatus = PS_ERROR;
   }
 
-  if (rpm==0 && watts==0 && rpm==0) {
+  if (rpm==0 && watts==0 && pStatus==PS_OK) {
     // Didn't get any info, so return.
     return false;
   }
@@ -482,9 +485,13 @@ bool get_pumpinfo_from_menu(struct aqualinkdata *aqdata, int menuLineIdx, int pu
     if (aqdata->pumps[i].pumpIndex == pump_number) {
       LOG(ONET_LOG,LOG_INFO, "Pump label: %s Index: %d, Number: %d, RPM: %d, Watts: %d, GPM: %d\n",aqdata->pumps[i].button->name, i ,pump_number,rpm,watts,gpm);
       pump_update(aqdata, i);
-      SET_IF_CHANGED(aqdata->pumps[i].rpm, rpm, aqdata->is_dirty);
-      SET_IF_CHANGED(aqdata->pumps[i].watts, watts, aqdata->is_dirty);
-      SET_IF_CHANGED(aqdata->pumps[i].gpm, gpm, aqdata->is_dirty);
+      // There's no RPM on the page while priming, so keep the pump's own replies if we're reading them.
+      bool read_pump = aqdata->pumps[i].pumpID != NUL && ((aqdata->pumps[i].prclType == JANDY) ? READ_RSDEV_ePUMP : READ_RSDEV_vsfPUMP);
+      if (pStatus != PS_PRIMING || !read_pump) {
+        SET_IF_CHANGED(aqdata->pumps[i].rpm, rpm, aqdata->is_dirty);
+        SET_IF_CHANGED(aqdata->pumps[i].watts, watts, aqdata->is_dirty);
+        SET_IF_CHANGED(aqdata->pumps[i].gpm, gpm, aqdata->is_dirty);
+      }
       SET_IF_CHANGED(aqdata->pumps[i].pStatus, pStatus, aqdata->is_dirty);
       if (aqdata->pumps[i].pumpType == PT_UNKNOWN){
         if (rsm_strcmp(_menu[menuLineIdx],"Intelliflo VS") == 0)
