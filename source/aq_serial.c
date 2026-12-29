@@ -1531,8 +1531,9 @@ static int get_packet_from(int fd, unsigned char* packet, bool from_passive)
   //}
   //LOG(RSSD_LOG,LOG_DEBUG_SERIAL, "Serial read %d bytes\n",index);
 #ifdef INJECT_PASSIVE_SERIAL_PORT
-  if (from_passive)
+  if (from_passive) {
     LOG(RSSD_LOG, LOG_DEBUG_SERIAL, "Passive serial read %d bytes\n", index);
+  }
 #endif
   if (_aqconfig_.log_protocol_packets || getLogLevel(RSSD_LOG) >= LOG_DEBUG_SERIAL) {
     logPacketRead(packet, index);

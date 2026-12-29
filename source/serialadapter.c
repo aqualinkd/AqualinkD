@@ -23,8 +23,8 @@ static pthread_mutex_t _rssa_q_mutex = PTHREAD_MUTEX_INITIALIZER;
 static unsigned char _rssa_out[4];
 //int _rssa_position = 0;
 
-unsigned char probe_reply[] = {0x00,0x01,0x00,0x05};
-//unsigned char probe_reply[] = {0x00,0x01,0x00,0x00};
+//unsigned char probe_reply[] = {0x00,0x01,0x00,0x05};
+unsigned char probe_reply[] = {0x00,0x01,0x00,0x00};
 
 unsigned char rssa_null[]   = {0x00,0x01,0x00,0x00};
 
@@ -35,32 +35,14 @@ unsigned char getSpaSP[] = {0x00,0x01,RS_SA_SPASP,0x05};
 unsigned char getModel[] = {0x00,0x01,RS_SA_MODEL,0x05};
 unsigned char getOpMode[] = {0x00,0x01,RS_SA_OPMODE,0x05};
 
-unsigned char setContinuousMode[] = {0x00,0x00,0x0f,0x35}; // This only seems to work with simulator.
-//unsigned char setContinuousMode[] = {0x00,0x00,0x0f,0x05}; // TEST, Making stuff up.
-
 /*
-unsigned char getAux12[] = {0x00,0x01,0x00,RS_SA_AUX12};
-unsigned char getAux13[] = {0x00,0x01,0x00,RS_SA_AUX13};
-unsigned char getAux14[] = {0x00,0x01,0x00,RS_SA_AUX14};
-unsigned char getAux15[] = {0x00,0x01,0x00,RS_SA_AUX15};
-
-unsigned char getAux16[] = {0x00,0x01,0x00,RS_SA_AUX16};
-unsigned char getAux17[] = {0x00,0x01,0x00,RS_SA_AUX17};
-unsigned char getAux18[] = {0x00,0x01,0x00,RS_SA_AUX18};
-unsigned char getAux19[] = {0x00,0x01,0x00,RS_SA_AUX19};
-unsigned char getAux20[] = {0x00,0x01,0x00,RS_SA_AUX20};
-unsigned char getAux21[] = {0x00,0x01,0x00,RS_SA_AUX21};
-unsigned char getAux22[] = {0x00,0x01,0x00,RS_SA_AUX22};
-unsigned char getAux23[] = {0x00,0x01,0x00,RS_SA_AUX23};
-unsigned char getAux24[] = {0x00,0x01,0x00,RS_SA_AUX24};
-unsigned char getAux25[] = {0x00,0x01,0x00,RS_SA_AUX25};
-unsigned char getAux26[] = {0x00,0x01,0x00,RS_SA_AUX26};
-unsigned char getAux27[] = {0x00,0x01,0x00,RS_SA_AUX27};
-unsigned char getAux28[] = {0x00,0x01,0x00,RS_SA_AUX28};
-unsigned char getAux29[] = {0x00,0x01,0x00,RS_SA_AUX29};
-unsigned char getAux30[] = {0x00,0x01,0x00,RS_SA_AUX30};
-unsigned char getAux31[] = {0x00,0x01,0x00,RS_SA_AUX31};
+unsigned char setContinuousMode[] = {0x00,0x01,0x0f,0x35};
+unsigned char setContinuousModeOn[] = {0x00,0x01,0x01,0x00};
+unsigned char setContinuousModeOff[] = {0x00,0x01,0x00,0x00};
 */
+unsigned char setContinuousMode[2][4] = {{0x00,0x01,0x0f,0x35},{0x00,0x01,0x01,0x00}};
+
+
 /*********
  *  NSF In future change all the above getAux?? to something like the below.
  
@@ -312,8 +294,9 @@ void get_aqualink_rssadapter_colorlight_statuses(struct aqualinkdata *aqdata)
 void get_aqualink_rssadapter_setpoints() {
 //  push_rssa_cmd(getModel);
 //printf("************ SETTING ********************\n");
-  push_rssa_cmd(setContinuousMode);  // Leave it here as we need to find out why this only works on simulator.
-
+  //push_rssa_cmd(setContinuousMode);  // Leave it here as we need to find out why this only works on simulator.
+  //push_rssa_cmd(setContinuousModeOn);
+  push_rssa_cmds(setContinuousMode,2);
   push_rssa_cmd(getOpMode);
   push_rssa_cmd(getUnits);
   push_rssa_cmd(getPoolSP);
@@ -403,19 +386,20 @@ bool process_rssadapter_packet(unsigned char *packet, int length, struct aqualin
         push_rssa_cmd(getOpMode);
       }
 
+      // Probably don;t need these anymore with #COSMSGS=1.
       push_rssa_cmd(getPoolSP);
 
       if (!isSINGLE_DEV_PANEL)
         push_rssa_cmd(getSpaSP);
       else
         push_rssa_cmd(getPoolSP2);
-      // No status LED's for these, so get them on a poll cycle
+
+      /*
       // Don't need this any more, sending #COSMSGS=1 to serial adapter gives us instant updates
-      // NSF Once we get setContinuousMode working, we can remove the below.
       if (PANEL_SIZE() >= 14) push_get_aux_status_cmds(RS_SA_AUX12, RS_SA_AUX15);
       if (PANEL_SIZE() >= 22) push_get_aux_status_cmds(RS_SA_AUX16, RS_SA_AUX23);
       if (PANEL_SIZE() >= 30) push_get_aux_status_cmds(RS_SA_AUX24, RS_SA_AUX31);
-      
+      */
     }
     cnt = 0;
   }
