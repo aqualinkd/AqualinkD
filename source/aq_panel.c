@@ -201,6 +201,44 @@ const jandy_model_t *jandy_find_model(uint16_t model_num) {
 }
 */
 
+void setPanelModelNum(struct aqualinkdata *aqdata, uint16_t panel_model_num)
+{
+  aqdata->panel_model_num = panel_model_num;
+}
+
+#define ON_OFF(opts, mask)  (((opts) & (mask)) ? "ON" : "OFF")
+
+void setPanelDipSwitches(struct aqualinkdata *aqdata, uint16_t panel_dipswitchs)
+{
+  bool isDual = false;
+
+  aqdata->panel_dipswitchs = panel_dipswitchs;
+
+  if (aqdata->panel_model_num == 6526 || aqdata->panel_model_num == 7216 || aqdata->panel_model_num == 7217) {
+    isDual = true;
+  }
+
+  // Print this as panel log not RSserial.
+  LOG(PANL_LOG,LOG_INFO,"DIP 1 %-27s : %-3s\n", "Cleaner", ON_OFF(panel_dipswitchs, RSP_OPT_CLEANER));
+  LOG(PANL_LOG,LOG_INFO,"DIP 2 %-27s : %-3s\n", "2 Speed filter pump", ON_OFF(panel_dipswitchs, RSP_OPT_TWO_SPEED));
+  LOG(PANL_LOG,LOG_INFO,"DIP 3 %-27s : %-3s\n", "Spill over", ON_OFF(panel_dipswitchs, RSP_OPT_SPILLOVER));
+  LOG(PANL_LOG,LOG_INFO,"DIP 4 %-27s : %-3s\n", "Heater cooldown", ON_OFF(panel_dipswitchs, RSP_OPT_HEATER_COOLDOWN));
+  LOG(PANL_LOG,LOG_INFO,"DIP 5 %-27s : %-3s\n", "Factory Calibration", ON_OFF(panel_dipswitchs, RSP_OPT_FACTORY_CAL));
+
+  LOG(PANL_LOG,LOG_INFO,"DIP 6 %-27s : %-3s\n",
+      !isDual ? "Spare Aux" : (panel_dipswitchs & RSP_OPT_SPARE_AUX) ? "Shared heater" : "Separate pool/spa heaters",
+      ON_OFF(panel_dipswitchs, RSP_OPT_SPARE_AUX));
+
+  LOG(PANL_LOG,LOG_INFO,"DIP 7 %-27s : %-3s\n",
+      !isDual ? "Spare" : (panel_dipswitchs & RSP_OPT_SPARE) ? "Solar temperature sensor" : "Air temperature sensor",
+      ON_OFF(panel_dipswitchs, RSP_OPT_SPARE));
+
+  LOG(PANL_LOG,LOG_INFO,"DIP 8 %-27s : %-3s\n",
+      !isDual ? "Heatpump cooldown" : (panel_dipswitchs & RSP_OPT_HEATPUMP_COOL) ? "5-minute heat-pump cooldown" : "3-minute heater cooldown",
+      ON_OFF(panel_dipswitchs, RSP_OPT_HEATPUMP_COOL));
+}
+
+
 void checkPanelConfig(struct aqualinkdata *aqdata) {
 
   // Check panel rev for common errors.
@@ -600,7 +638,7 @@ static const struct { uint32_t mask; const char *name; } s_rsp_sup_names[] = {
 void printPanelSupport(struct aqualinkdata *aqdata) {
   for (size_t i = 0; i < sizeof(s_rsp_sup_names) / sizeof(s_rsp_sup_names[0]); i++) {
     if (isMASK_SET(aqdata->panel_support_options, s_rsp_sup_names[i].mask))
-      LOG(PANL_LOG, LOG_DEBUG, "Panel supports: %s\n", s_rsp_sup_names[i].name);
+      LOG(PANL_LOG, LOG_INFO, "Panel supports: %s\n", s_rsp_sup_names[i].name);
   }
 }
 

@@ -23,17 +23,27 @@ static pthread_mutex_t _rssa_q_mutex = PTHREAD_MUTEX_INITIALIZER;
 static unsigned char _rssa_out[4];
 //int _rssa_position = 0;
 
+//uint16_t _panel_model_num = 0;
+
 //unsigned char probe_reply[] = {0x00,0x01,0x00,0x05};
 unsigned char probe_reply[] = {0x00,0x01,0x00,0x00};
 
 unsigned char rssa_null[]   = {0x00,0x01,0x00,0x00};
 
+/*
 unsigned char getUnits[] = {0x00,0x01,RS_SA_UNITS,0x05};
 unsigned char getPoolSP[] = {0x00,0x01,RS_SA_POOLSP,0x05};
 unsigned char getPoolSP2[] = {0x00,0x01,RS_SA_POOLSP2,0x05};
 unsigned char getSpaSP[] = {0x00,0x01,RS_SA_SPASP,0x05};
 unsigned char getModel[] = {0x00,0x01,RS_SA_MODEL,0x05};
 unsigned char getOpMode[] = {0x00,0x01,RS_SA_OPMODE,0x05};
+
+unsigned char getAirTemp[] = {0x00,0x01,RS_SA_AIRTMP,0x05};
+unsigned char getPoolTemp[] = {0x00,0x01,RS_SA_POOLTMP,0x05};
+unsigned char getSpaTemp[] = {0x00,0x01,RS_SA_SPATMP,0x05};
+unsigned char getOptions[] = {0x00,0x01,RS_SA_OPTIONS,0x05};
+*/
+
 
 /*
 unsigned char setContinuousMode[] = {0x00,0x01,0x0f,0x35};
@@ -43,32 +53,12 @@ unsigned char setContinuousModeOff[] = {0x00,0x01,0x00,0x00};
 unsigned char setContinuousMode[2][4] = {{0x00,0x01,0x0f,0x35},{0x00,0x01,0x01,0x00}};
 
 
-/*********
- *  NSF In future change all the above getAux?? to something like the below.
- 
-#define RS_SA_AUX_BASE  0x20   // AUX12
-#define RS_SA_AUX(n)    (RS_SA_AUX_BASE + ((n) - 12))
-
-static unsigned char getAux[] = {0x00, 0x01, 0x00, 0x00};
-
-void sendGetAux(unsigned char n)
-{
-    getAux[3] = RS_SA_AUX(n);
-    send(getAux, sizeof getAux);
-}
-  
- * 
- */
-
-
-
 // processLEDstate exists in allbutton.c
 //void processLEDstate(struct aqualinkdata *aqdata, unsigned char *packet, logmask_t from);
 void processRSSALEDstate(struct aqualinkdata *aqdata, unsigned char *packet)
 {
   processLEDstate(aqdata, packet, RSSA_LOG);
 }
-
 
 // Append n commands as one unit: all or none, never interleaved with another thread's push. A setpoint's two halves
 // must go out back to back (the panel takes the reply after readySP as the value).
@@ -92,6 +82,15 @@ static bool push_rssa_cmds(unsigned char cmds[][4], int n) {
 
 bool push_rssa_cmd(unsigned char *cmd) {
   return push_rssa_cmds((unsigned char (*)[4])cmd, 1);
+}
+
+bool push_rssa_get_cmd(unsigned char cmd) {
+
+  static unsigned char getCommand[] = {0x00, 0x01, 0x00, 0x05};
+
+  getCommand[2] = cmd;
+
+  return push_rssa_cmd(getCommand);
 }
 
 // Pop the head of a queue into _rssa_out. Caller holds the lock.
@@ -297,14 +296,20 @@ void get_aqualink_rssadapter_setpoints() {
   //push_rssa_cmd(setContinuousMode);  // Leave it here as we need to find out why this only works on simulator.
   //push_rssa_cmd(setContinuousModeOn);
   push_rssa_cmds(setContinuousMode,2);
-  push_rssa_cmd(getOpMode);
-  push_rssa_cmd(getUnits);
-  push_rssa_cmd(getPoolSP);
+
+  push_rssa_get_cmd(RS_SA_OPMODE);
+  push_rssa_get_cmd(RS_SA_UNITS);
+  push_rssa_get_cmd(RS_SA_POOLSP);
   
   if (!isSINGLE_DEV_PANEL)
-    push_rssa_cmd(getSpaSP);
+    push_rssa_get_cmd(RS_SA_SPASP);
   else
-    push_rssa_cmd(getPoolSP2);
+    push_rssa_get_cmd(RS_SA_POOLSP2);
+
+  push_rssa_get_cmd(RS_SA_AIRTMP);
+  push_rssa_get_cmd(RS_SA_POOLTMP);
+  push_rssa_get_cmd(RS_SA_SPATMP);
+  push_rssa_get_cmd(RS_SA_OPTIONS);
 
   // RS16 & 2/14
   if (PANEL_SIZE() >= 14) push_get_aux_status_cmds(RS_SA_AUX12, RS_SA_AUX15);
@@ -383,16 +388,16 @@ bool process_rssadapter_packet(unsigned char *packet, int length, struct aqualin
     {
       // If we are in service mode, keep polling
       if (aqdata->service_mode_state != OFF) {
-        push_rssa_cmd(getOpMode);
+        push_rssa_get_cmd(RS_SA_OPMODE);
       }
 
-      // Probably don;t need these anymore with #COSMSGS=1.
-      push_rssa_cmd(getPoolSP);
+      // Probably don't need these anymore with #COSMSGS=1, but need to validate working on early panel revisions.
+      push_rssa_get_cmd(RS_SA_POOLSP);
 
       if (!isSINGLE_DEV_PANEL)
-        push_rssa_cmd(getSpaSP);
+        push_rssa_get_cmd(RS_SA_SPASP);
       else
-        push_rssa_cmd(getPoolSP2);
+        push_rssa_get_cmd(RS_SA_POOLSP2);
 
       /*
       // Don't need this any more, sending #COSMSGS=1 to serial adapter gives us instant updates
@@ -427,12 +432,12 @@ bool process_rssadapter_packet(unsigned char *packet, int length, struct aqualin
     }
     if (packet[4] == RS_SA_MODEL) {
       //LOG(RSSA_LOG,LOG_INFO,"Panel Model 0x%02hhx|0x%02hhx|0x%02hhx\n",packet[5],packet[6],packet[7]);
-      uint16_t model_num = ((uint16_t)packet[5] << 8) | packet[6];     
-      const char *model_name = jandy_model_name(model_num);
+      setPanelModelNum(aqdata, ((uint16_t)packet[5] << 8) | packet[6]);     
+      const char *model_name = jandy_model_name(aqdata->panel_model_num);
       if (model_name) {
-        LOG(RSSA_LOG,LOG_NOTICE,"Panel Model Number: %d, %s\n", model_num, model_name);
+        LOG(RSSA_LOG,LOG_NOTICE,"Panel Model Number: %d, %s\n", aqdata->panel_model_num, model_name);
       } else {
-        LOG(RSSA_LOG,LOG_NOTICE,"Panel Model Number: %d\n",model_num);
+        LOG(RSSA_LOG,LOG_NOTICE,"Panel Model Number: %d\n",aqdata->panel_model_num);
       }
     } else if (packet[4] == RS_SA_OPMODE) {
       if ( packet[6] == 0x00) {
@@ -468,6 +473,34 @@ bool process_rssadapter_packet(unsigned char *packet, int length, struct aqualin
     } else if (packet[4] == RS_SA_POOLSP2) {
       LOG(RSSA_LOG,LOG_INFO,"Pool SP2 is %d\n", packet[6]);
       SET_IF_CHANGED(aqdata->spa_htr_set_point, (int) packet[6], aqdata->is_dirty);
+      rtn |= true;
+    } else if (packet[4] == RS_SA_POOLTMP) {
+      LOG(RSSA_LOG,LOG_INFO,"Pool Temp is %d\n", packet[6]);
+      SET_IF_CHANGED(aqdata->pool_temp, (int) packet[6], aqdata->is_dirty);
+      rtn |= true;
+    } else if (packet[4] == RS_SA_SPATMP) {
+      LOG(RSSA_LOG,LOG_INFO,"Spa Temp is %d\n", packet[6]);
+      SET_IF_CHANGED(aqdata->spa_temp, (int) packet[6], aqdata->is_dirty);
+      rtn |= true;
+    } else if (packet[4] == RS_SA_AIRTMP) {
+      LOG(RSSA_LOG,LOG_INFO,"Air Temp is %d\n", packet[6]);
+      SET_IF_CHANGED(aqdata->air_temp, (int) packet[6], aqdata->is_dirty);
+      rtn |= true;
+    } else if (packet[4] == RS_SA_SOLTMP) {
+      LOG(RSSA_LOG,LOG_INFO,"Solar Temp is %d (Not implimented)\n", packet[6]);
+      //SET_IF_CHANGED(aqdata->air_temp, (int) packet[6], aqdata->is_dirty);
+      //rtn |= true;
+    } else if (packet[4] == RS_SA_OPTIONS) {
+      setPanelDipSwitches(aqdata, packet[6]);
+      rtn |= true;
+    } else if (packet[3] == 0x13 && packet[4] == 0x10) {
+      // This is decoded SALT PPM Message.   (0x0E << 8) | 0xD8 = 3800  From HEX:0x10|0x02|0x48|0x13|0x10|0x0e|0xd8|0x00|0x63|0x10|0x03|
+      // With READ_RS485_SWG this is redundant, since that message will get here first, but leaving it in anyway
+      int SALT_PPM = ((packet[5] & 0xFF) << 8) | (packet[6] & 0xFF);
+      LOG(RSSA_LOG,LOG_INFO,"Salt PPM is %d\n", SALT_PPM);
+      if (SALT_PPM != 0 || isMASK_SET(RZERO_SWG_PPM, _aqconfig_.report_zero_mask) )  {
+        aqdata->swg_ppm = SALT_PPM; 
+      }
       rtn |= true;
     } else if (packet[4] == 0x03 || packet[4] == 0x02) { // 03 reply from query state, 02 reply from set state
       // These are device status messages
@@ -532,18 +565,28 @@ bool process_rssadapter_packet(unsigned char *packet, int length, struct aqualin
           LOG(RSSA_LOG, LOG_INFO, "AUX%d %d - %s = mapped to button '%s'\n", auxnum, packet[6], TEMP_decodeAuxStatus(packet[6]), aqdata->aqbuttons[btn].name);
           rtn |= setLEDstate(aqdata->aqbuttons[btn].led, packet[6], aqdata);
         }
-      } else {
-        /*
-        char frame[1024];
-        sprintFrame(frame, 1024, packet, length);
-        LOG(RSSA_LOG,LOG_DEBUG,"State not decoded - %s",frame );
-        */
-      }     
+      } else if (getLogLevel(RSSA_LOG) >= LOG_DEBUG) {
+        if (buttonIndexFromRSSDcode(aqdata, packet[7]) < 0) {
+          char frame[1024];
+          sprintFrame(frame, 1024, packet, length);
+          LOG(RSSA_LOG,LOG_DEBUG,"Button 0x%02hhx not decoded - %s",packet[7],frame );
+        }
+      }
     } else {
       // Unknown.
       char frame[1024];
       sprintFrame(frame, 1024, packet, length);
       LOG(RSSA_LOG,LOG_DEBUG,"Not decoded - %s",frame );
+
+      // Heatpump switch on  S2 = 0x10|0x02|0x48|0x13|0x01|0x00|0x00|0x00|0x6e|0x10|0x03|
+      // Heatpump switch off S2 = 0x10|0x02|0x48|0x13|0x01|0x00|0x00|0x00|0x6e|0x10|0x03|  // Same message ??
+      // Cleaner on          S1 = 0x10|0x02|0x48|0x13|0x01|0x00|0x01|0x00|0x6f|0x10|0x03|
+      // Cleaner off         S1 = 0x10|0x02|0x48|0x13|0x01|0x00|0x00|0x00|0x6e|0x10|0x03|
+      // 2 speed on          S1 = 0x10|0x02|0x48|0x13|0x01|0x00|0x02|0x00|0x70|0x10|0x03|
+      // 2 speed off         S1 = 0x10|0x02|0x48|0x13|0x01|0x00|0x00|0x00|0x6e|0x10|0x03|
+      // Spill over on       S1 = 0x10|0x02|0x48|0x13|0x01|0x00|0x04|0x00|0x72|0x10|0x03|
+      // Spill over off      S1 = 0x10|0x02|0x48|0x13|0x01|0x00|0x00|0x00|0x6e|0x10|0x03|
+
     }
   }
 
@@ -1570,6 +1613,26 @@ Debug:   RS Serial: To 0x48 of type   RSSA DevStatus | HEX: 0x10|0x02|0x48|0x13|
 
 */
 
+
+/*
+
+
+This is SALT PPM = 3800
+
+HEX: 0x10|0x02|0x48|0x13|0x10|0x00|0x0e|0xd8|0x00|0x63|0x10|0x03|
+
+528973451 Seradptr.exe master -> dev 0x48 (len=5)      To 0x48 | HEX: 0x10|0x02|0x48|0x13|0x10|0x00|0x0e|0xd8|0x00|0x63|0x10|0x03|
+ 528973451 Seradptr.exe dev 0x48 -> master (tx=1 len=-1021 clamped to 0, not streamed) To 0x00 | HEX: 0x10|0x02|0x00|0x12|0x10|0x03|
+
+This is POOL TEMP 60 (maybe 61)
+
+HEX: 0x10|0x02|0x48|0x13|0x08|0x00|0x3d|0x00|0xb2|0x10|0x03|
+
+ 529530686 Seradptr.exe master -> dev 0x48 (len=5)      To 0x48 | HEX: 0x10|0x02|0x48|0x13|0x08|0x00|0x3d|0x00|0xb2|0x10|0x03|
+ 529530686 Seradptr.exe dev 0x48 -> master (tx=1 len=-765 clamped to 0, not streamed) To 0x00 | HEX: 0x10|0x02|0x00|0x12|0x10|0x03|
+
+
+*/
 
 
 /*

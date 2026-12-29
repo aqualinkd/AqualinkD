@@ -41,6 +41,11 @@
 
 #define MAX_RSSD_LOG_FILTERS 4
 
+// Masks for reporting 0 (vs leaving last value) when things are offline. Default is leave last value
+#define RZERO_POOL_TEMP     (1 << 0)  
+#define RZERO_SPA_TEMP      (1 << 1)  
+#define RZERO_SWG_PPM       (1 << 2)  
+
 /*
 #define LIGHT_PROGRAM_INTERFACE_AQLD 0
 #define LIGHT_PROGRAM_INTERFACE_ALLB 1
@@ -120,6 +125,7 @@ struct aqconfig
  
   bool report_zero_spa_temp;
   bool report_zero_pool_temp;
+  uint16_t report_zero_mask;   // Not used yet, but will be moving all the this mask in the future. NSF add ther config options to cover.
   //bool read_all_devices;
   //bool read_pentair_packets;
   uint16_t read_RS485_devmask;

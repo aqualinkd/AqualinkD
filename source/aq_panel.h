@@ -87,6 +87,15 @@ const uint32_t PANEL_COMPARISON_MASK = (1U << 14) - 1;  // We only care about bi
 #define PANEL_STRING (1 << 2)
 #define PANEL_STRING_FORCE (1 << 3)
 
+// Masks for the DIP switch settings
+#define RSP_OPT_CLEANER          0x01  // DIP 1
+#define RSP_OPT_TWO_SPEED        0x02  // DIP 2
+#define RSP_OPT_SPILLOVER        0x04  // DIP 3
+#define RSP_OPT_HEATER_COOLDOWN  0x08  // DIP 4
+#define RSP_OPT_FACTORY_CAL      0x10  // DIP 5
+#define RSP_OPT_SPARE_AUX        0x20  // DIP 6 (dual: heater configuration)
+#define RSP_OPT_SPARE            0x40  // DIP 7 (dual: temperature sensor type)
+#define RSP_OPT_HEATPUMP_COOL    0x80  // DIP 8 (dual: cooldown time)
 
 //const jandy_model_t *jandy_find_model(uint16_t model_num);
 const char *jandy_model_name(uint16_t model_num);
@@ -98,6 +107,10 @@ uint8_t setPanelInformationFromPanelMsg(struct aqualinkdata *aqdata, const char 
 void setPanelByName(struct aqualinkdata *aqdata, const char *str);
 void setPanel(struct aqualinkdata *aqdata, bool rs, int size, bool combo, bool dual);
 int buttonIndexFromRSSDcode(const struct aqualinkdata *aqdata, unsigned char rssd_code);
+
+void setPanelDipSwitches(struct aqualinkdata *aqdata, uint16_t panel_dipswitchs);
+void setPanelModelNum(struct aqualinkdata *aqdata, uint16_t panel_model_num);
+
 const char* getPanelString();
 const char* getShortPanelString();
 
