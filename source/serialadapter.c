@@ -361,6 +361,17 @@ const char *TEMP_decodeAuxStatus(unsigned char pkt)
 
 
 
+// 0x02 before the value means the panel has no reading, eg with the pump off.
+static int get_rssa_water_temp(const unsigned char *packet, const char *name)
+{
+  if (packet[5] == 0x02) {
+    LOG(RSSA_LOG,LOG_INFO,"%s Temp is not available\n", name);
+    return TEMP_UNKNOWN;
+  }
+  LOG(RSSA_LOG,LOG_INFO,"%s Temp is %d\n", name, packet[6]);
+  return packet[6];
+}
+
 bool process_rssadapter_packet(unsigned char *packet, int length, struct aqualinkdata *aqdata) {
 //RSSA_LOG
   bool rtn = false;
@@ -475,12 +486,10 @@ bool process_rssadapter_packet(unsigned char *packet, int length, struct aqualin
       SET_IF_CHANGED(aqdata->spa_htr_set_point, (int) packet[6], aqdata->is_dirty);
       rtn |= true;
     } else if (packet[4] == RS_SA_POOLTMP) {
-      LOG(RSSA_LOG,LOG_INFO,"Pool Temp is %d\n", packet[6]);
-      SET_IF_CHANGED(aqdata->pool_temp, (int) packet[6], aqdata->is_dirty);
+      SET_IF_CHANGED(aqdata->pool_temp, get_rssa_water_temp(packet, "Pool"), aqdata->is_dirty);
       rtn |= true;
     } else if (packet[4] == RS_SA_SPATMP) {
-      LOG(RSSA_LOG,LOG_INFO,"Spa Temp is %d\n", packet[6]);
-      SET_IF_CHANGED(aqdata->spa_temp, (int) packet[6], aqdata->is_dirty);
+      SET_IF_CHANGED(aqdata->spa_temp, get_rssa_water_temp(packet, "Spa"), aqdata->is_dirty);
       rtn |= true;
     } else if (packet[4] == RS_SA_AIRTMP) {
       LOG(RSSA_LOG,LOG_INFO,"Air Temp is %d\n", packet[6]);
