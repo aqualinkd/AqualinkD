@@ -1459,42 +1459,6 @@ void cancel_menu()
 }
 
 /*
-* Returns the result of stristr if there is a match that respects a leading '^'.
-* Returns NULL otherwise.
-*/
-
-static char* compareAndCareStrings(struct aqualinkdata *aqdata, const char* original, const char* search)
-{
-  if (original != NULL) {
-    char* ptr = stristr(aqdata->last_message, search);
-    if (ptr != NULL) { // match
-      LOG(ALLB_LOG, LOG_DEBUG, "String MATCH '%s'\n", search);
-      if (search == original) // match & don't care if first char
-        return ptr;
-      else if (ptr == aqdata->last_message) // match & do care if first char
-        return ptr;
-    }
-  }
-  return NULL;
-}
-
-/*
-* Returns the entire string UNLESS there is a caret (^) character at the front. If so, everything after that is returned.
-* Example: "^Hello World" returns "Hello World".
-*/
-
-static const char* stripCaretFromFrontOfString(const char* str)
-{
-  if (str != NULL) {
-    if (str[0] == '^')
-      return &str[1];
-    else
-      return str;
-  }
-  return NULL;
-}
-
-/*
 * added functionality, if start of string is ^ use that as must start with in comparison
 */
 
@@ -1513,8 +1477,8 @@ bool waitForEitherMessage(struct aqualinkdata *aqdata, const char* message1, con
   {
     LOG(ALLB_LOG, LOG_DEBUG, "loop %d of %d looking for '%s' OR '%s' received message1 '%s'\n",i,numMessageReceived,message1,message2,aqdata->last_message);
 
-    if (NULL != (ptr = compareAndCareStrings(aqdata, message1, msgS1))) break;
-    if (NULL != (ptr = compareAndCareStrings(aqdata, message2, msgS2))) break;
+    if (NULL != (ptr = compareAndCareStrings(aqdata->last_message, message1, msgS1))) break;
+    if (NULL != (ptr = compareAndCareStrings(aqdata->last_message, message2, msgS2))) break;
 
     //LOG(ALLB_LOG, LOG_DEBUG, "looking for '%s' received message1 '%s'\n",message1,aqdata->last_message);
     pthread_cond_wait(&aqdata->active_thread.thread_cond, &aqdata->active_thread.thread_mutex);
@@ -1554,7 +1518,7 @@ bool waitForMessage(struct aqualinkdata *aqdata, const char* message, int numMes
     else
       LOG(ALLB_LOG, LOG_DEBUG, "loop %d of %d waiting for next message, last message received '%s'\n",i,numMessageReceived,aqdata->last_message);
 
-    if (NULL != (ptr = compareAndCareStrings(aqdata, message, msgS))) break;
+    if (NULL != (ptr = compareAndCareStrings(aqdata->last_message, message, msgS))) break;
 
     //LOG(ALLB_LOG, LOG_DEBUG, "looking for '%s' received message '%s'\n",message,aqdata->last_message);
     //LOG(ALLB_LOG, LOG_DEBUG, "*** pthread_cond_wait() sleep\n");

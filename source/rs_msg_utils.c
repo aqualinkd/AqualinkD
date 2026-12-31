@@ -258,6 +258,42 @@ bool rsm_label_compare(const char *rs_label, const char *label)
     return a == end || *a == '\0';
 }
 
+/*
+* Returns the result of stristr if there is a match that respects a leading '^'.
+* Returns NULL otherwise.
+*/
+
+char* compareAndCareStrings(const char *last_message, const char* original, const char* search)
+{
+  if (original != NULL) {
+    char* ptr = stristr(last_message, search);
+    if (ptr != NULL) { // match
+      LOG(ALLB_LOG, LOG_DEBUG, "String MATCH '%s'\n", search);
+      if (search == original) // match & don't care if first char
+        return ptr;
+      else if (ptr == last_message) // match & do care if first char
+        return ptr;
+    }
+  }
+  return NULL;
+}
+
+/*
+* Returns the entire string UNLESS there is a caret (^) character at the front. If so, everything after that is returned.
+* Example: "^Hello World" returns "Hello World".
+*/
+
+const char* stripCaretFromFrontOfString(const char* str)
+{
+  if (str != NULL) {
+    if (str[0] == '^')
+      return &str[1];
+    else
+      return str;
+  }
+  return NULL;
+}
+
 
 
 /*

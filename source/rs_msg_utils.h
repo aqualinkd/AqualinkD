@@ -12,6 +12,9 @@ char *rsm_charafterstr(const char *haystack, const char *needle, int length);
 
 bool rsm_label_compare(const char *rs_label, const char *label);
 
+char *compareAndCareStrings(const char *last_message, const char *original, const char *search);
+const char *stripCaretFromFrontOfString(const char *str);
+
 bool rsm_isempy(const char *src, int length);
 char *rsm_strstr(const char *haystack, const char *needle);
 //char *rsm_strnstr(const char *haystack, const char *needle, int length);
