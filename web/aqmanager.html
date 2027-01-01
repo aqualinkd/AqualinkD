@@ -541,6 +541,20 @@
     text-align: center;
   }
 
+  #releasenotes {
+    max-width: 700px;
+    max-height: 400px;
+    overflow-y: auto;
+    padding: 0 12px;
+    /*border: 1px solid #ccc;*/
+    text-align: left;
+    font-size: 14px;
+    background-color: rgb(211, 211, 211, 0.1); /* grey with 40% opacity */
+  }
+  #releasenotes h2 { margin: 12px 0 6px; font-size: 1.3em; text-align: center}
+  #releasenotes h3 { margin: 12px 0 4px; font-size: 1.1em; }
+  #releasenotes ul { margin: 4px 0; padding-left: 20px; }
+
   /*
   .helptxt {
     font-size: x-small;  
@@ -564,6 +578,7 @@
   var _config = {};
   const VERSION_URL = "https://api.github.com/repos/aqualinkd/AqualinkD/releases"
   const WEB_CONFIG_DEFAULT = "https://raw.githubusercontent.com/aqualinkd/AqualinkD/refs/heads/master/web/config.json"
+  const RELEASE_NOTES = "https://raw.githubusercontent.com/aqualinkd/AqualinkD/refs/heads/master/RELEASE.md"
   let _aqualinkVersions = {};
   const _urlParams = new URLSearchParams(window.location.search);
   // if loading confighelp.js failes, create a blank variable that it creates.
@@ -2172,6 +2187,109 @@
     }
     send_command(cmd);
   }
+/*
+  function renderReleaseNotes(md) {
+     md = md.replace(/<!--[\s\S]*?-->/g, '');   // remove comments (single or multi-line)
+    const esc = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+      const out = [];
+      let inList = false;
+
+      const closeList = () => {
+        if (inList) { out.push('</ul>'); inList = false; }
+      };
+
+      for (const raw of md.split(/\r?\n/)) {
+        const line = raw.trim();
+
+        if (line === '') {                       // blank line
+          closeList();
+        } else if (/^-{2,}$/.test(line)) {       // -- or --- => horizontal rule
+          closeList();
+          out.push('<hr>');
+        } else if (/^##\s+/.test(line)) {        // ## heading
+          closeList();
+          out.push(`<h3>${esc(line.replace(/^##\s+/, ''))}</h3>`);
+        } else if (/^#\s+/.test(line)) {         // # title
+          closeList();
+          out.push(`<h2>${esc(line.replace(/^#\s+/, ''))}</h2>`);
+        } else if (/^-\s+/.test(line)) {         // - bullet
+          if (!inList) { out.push('<ul>'); inList = true; }
+          out.push(`<li>${esc(line.replace(/^-\s+/, ''))}</li>`);
+        } else {                                 // anything else => paragraph
+          closeList();
+          out.push(`<p>${esc(line)}</p>`);
+        }
+      }
+      closeList();
+      return out.join('\n');
+  }
+*/
+
+  function renderReleaseNotes(md) {
+    md = md.replace(/<!--[\s\S]*?-->/g, '');   // remove comments (single or multi-line)
+
+    const esc = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+    // Convert Markdown links to HTML links
+    const format = s => esc(s).replace(
+        /\[([^\]]+)\]\((https?:\/\/[^)]+)\)/g,
+        '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>'
+    );
+
+    const out = [];
+    let inList = false;
+
+    const closeList = () => {
+        if (inList) { out.push('</ul>'); inList = false; }
+    };
+
+    for (const raw of md.split(/\r?\n/)) {
+        const line = raw.trim();
+
+        if (line === '') {                       // blank line
+            closeList();
+        } else if (/^-{2,}$/.test(line)) {       // -- or --- => horizontal rule
+            closeList();
+            out.push('<hr>');
+        } else if (/^##\s+/.test(line)) {        // ## heading
+            closeList();
+            out.push(`<h3>${format(line.replace(/^##\s+/, ''))}</h3>`);
+        } else if (/^#\s+/.test(line)) {         // # title
+            closeList();
+            out.push(`<h2>${format(line.replace(/^#\s+/, ''))}</h2>`);
+        } else if (/^-\s+/.test(line)) {         // - bullet
+            if (!inList) { out.push('<ul>'); inList = true; }
+            out.push(`<li>${format(line.replace(/^-\s+/, ''))}</li>`);
+        } else {                                 // anything else => paragraph
+            closeList();
+            out.push(`<p>${format(line)}</p>`);
+        }
+    }
+
+    closeList();
+    return out.join('\n');
+}
+
+  async function loadReleaseNotes() {
+      const notes = document.getElementById('releasenotes');
+
+      if (notes.style.display !== 'none') {
+        notes.style.display = 'none';
+        return;
+      }
+
+      try {
+        const response = await fetch(RELEASE_NOTES);
+        if (!response.ok) {
+          throw new Error(`HTTP error! Status: ${response.status}`);
+        }
+        const textData = await response.text();
+        notes.innerHTML = renderReleaseNotes(textData);
+      } catch (error) {
+        notes.textContent = 'Error loading release notes.';
+      }
+      notes.style.display = 'block';
+  }
 
   function populateVersionSelection(caller = null) {
     let prerelease = false;
@@ -2209,6 +2327,8 @@
       if(_latestVersionAvailable == _currentVersion) {
         dropdown += '<br>latest Release version already installed';
       }
+
+      /*
       dropdown += '<br><input type="button" id="installVersion" onclick="send(this);aqdAlertClose();" value="Install"/>';
       dlg_head.innerHTML = dropdown;
       if(showversionwarning) {
@@ -2216,6 +2336,22 @@
       } else {
         dlg_msg.innerText = "";
       }
+      */
+      dropdown += '<div align="right">'
+      dropdown += '<input type="button" id="releaseNotes" onclick="loadReleaseNotes(this);" value="Release Notes"/>';
+      dropdown += '</div><div>'
+      dropdown += '<input type="button" id="installVersion" onclick="send(this);aqdAlertClose();" value="Install"/>';
+      dropdown += '</div>'
+      //dropdown += '<textarea id="releasenotes" name="release notes" rows="20" cols="100" placeholder="" style="display: none;"></textarea>'
+      dropdown += '<div id="releasenotes" style="display:none;"></div>'
+      dlg_head.innerHTML = dropdown;
+      if(showversionwarning) {
+        dlg_msg.innerHTML = 'Warning:<p style="font-size: small;">Config files are not always backward compatible when downgrading.<br>' + 'You may need to manually update <b>aqualinkd.conf & config.json</b>.</p>';
+      } else {
+        dlg_msg.innerText = "";
+      }
+
+
     } catch (e) {
       alert("load error " + e);
     }
@@ -2568,7 +2704,7 @@ function init_aqd_resize() {
   </div>
   <div id="alertOverlay" style="display: none;"></div>
   <div id="alertCustomDialog" style="display: none;">
-    <div style="text-align: left; font-size: small; color:#8e8e8e;">AqualinkD</div>
+    <div style="text-align: left; font-size: small; color:#8e8e8e;">AqualinkD<span class="app-name-text"></span></div>
     <div id="alertDialogHeader"></div>
     <p id="alertDialogMessage"></p>
     <hr>

@@ -502,7 +502,7 @@ bool process_rssadapter_packet(unsigned char *packet, int length, struct aqualin
     } else if (packet[4] == RS_SA_OPTIONS) {
       setPanelDipSwitches(aqdata, packet[6]);
       rtn |= true;
-    } else if (packet[3] == 0x13 && packet[4] == 0x10) {
+    } else if (packet[3] == 0x13 && packet[4] == RS_SA_SALT) {
       // This is decoded SALT PPM Message.   (0x0E << 8) | 0xD8 = 3800  From HEX:0x10|0x02|0x48|0x13|0x10|0x0e|0xd8|0x00|0x63|0x10|0x03|
       // With READ_RS485_SWG this is redundant, since that message will get here first, but leaving it in anyway
       int SALT_PPM = ((packet[5] & 0xFF) << 8) | (packet[6] & 0xFF);

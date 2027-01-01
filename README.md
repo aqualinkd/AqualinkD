@@ -182,8 +182,6 @@ AqualinkD will be moving over to github hosted runners for compiling, currently 
 NEED TO FIX NEXT THIS RELEASE.
 
 Panel = RS-2/6 Dual will not have spa on auto config. (fine after saving config and restart).
-Need to fix SWG when it's set to 0, thinks it's off and can't change, if it states 0 need to be enable, if blank turn off.
-Need to look at sub panel (combined panels)
 when serial port is wrong, can't edit config.
 
 
@@ -198,14 +196,16 @@ READ air/pool/spa temp from RS_serial protocol.  https://github.com/aqualinkd/Aq
 
 Change UI to default to display=true for devices not listed in config.
 -->
-## Release 3.1.1 (Dev)
+## Release 3.2.0 (Jan 2027)
+* Thanks to ballle98, kevinclark, tcm0116, knap1930 & lnxsrt who all made significant contributions to this release.
 * Added AqualinkTouch simulator
 * Added support better for remote power center, RS16+ (please use number circuits in aqualinkd.conf ie RS24, RS32, RS2/22, RS2/30)
   * Please delete any virtual buttons for `Aux C1` and above if you use anything larger than RS16 panel size.
-* RS485_mon & auto configure ill now probe remote power centers for aux circuits, and recommend correct panel settings
+* RS485_mon & auto configure will now probe remote power centers for aux circuits, and recommend correct panel settings.
 * Added date & time sync down to second (Need to schedule through aqualinkD scheduler or API).
+* Added extra serialadapter options for faster device updates.
 * Changes for VSP and Virtual VSP for panel rev Yg
-* Added Pump Efficiency, can monitor when filter / skimmers need cleaning on VSP pumps.[Click for more details](https://github.com/aqualinkd/VSP_Efficiency.md)
+* Added Pump Efficiency, can monitor and alert when filter / skimmers need cleaning on VSP pumps.[Click for more details](https://github.com/aqualinkd/VSP_Efficiency.md)
 * Added support for Jandy Infinite Watercolor (RS485)
 * Support for AquaRite on panel rev prior to L.
 * Fixed issue for Dual panels and Spa missing.

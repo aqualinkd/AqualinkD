@@ -3,6 +3,20 @@
 All notable changes to AqualinkD are documented here. Releases are listed in reverse chronological order (newest first).
 
 ---
+## Release 3.2.0 (Jan 2027)
+* Thanks to ballle98, kevinclark, tcm0116, knap1930 & lnxsrt who all made significant contributions to this release.
+* Added AqualinkTouch simulator
+* Added support better for remote power center, RS16+ (please use number circuits in aqualinkd.conf ie RS24, RS32, RS2/22, RS2/30)
+  * Please delete any virtual buttons for `Aux C1` and above if you use anything larger than RS16 panel size.
+* RS485_mon & auto configure will now probe remote power centers for aux circuits, and recommend correct panel settings.
+* Added date & time sync down to second (Need to schedule through aqualinkD scheduler or API).
+* Added extra serialadapter options for faster device updates.
+* Changes for VSP and Virtual VSP for panel rev Yg
+* Added Pump Efficiency, can monitor and alert when filter / skimmers need cleaning on VSP pumps.[Click for more details](https://github.com/aqualinkd/VSP_Efficiency.md)
+* Added support for Jandy Infinite Watercolor (RS485)
+* Support for AquaRite on panel rev prior to L.
+* Fixed issue for Dual panels and Spa missing.
+* Fixed saving log level when actual level != ui setting or starting in verbose mode.
 
 ## Release 3.1.0 (April 2026)
 * added device power to watts in MQTT discovery for power monitoring

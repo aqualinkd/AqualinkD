@@ -71,7 +71,7 @@ Same as previous reply.
 #define RS_SA_VBAT      0x0e  
 #define RS_SA_WFALL     0x0f
 
-
+#define RS_SA_SALT      0x10 // will reply with id 0x10, but can't request status just yet.
 /*
 // Set & Query options
 Query or Change simple on/off
