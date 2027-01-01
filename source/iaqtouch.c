@@ -17,6 +17,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
+#include <time.h>
 
 #include "aq_serial.h"
 #include "aqualink.h"
@@ -880,6 +881,34 @@ int get_iaqTouchPollCounter()
 }
 #endif
 
+// Is it time to read the status page? Always, unless iaqtouch_status_secs is set. Then it's that often, and whenever a
+// pump's speed changes or it's turned on or off, as that's when it starts, stops or finishes priming. The page can show
+// that some seconds late, so it's read once more after the last change.
+static bool is_status_page_due(struct aqualinkdata *aqdata)
+{
+  static time_t lastRead;
+  static int lastPumps = -1;
+  static int readsDue = 0;
+  struct timespec now;
+  int pumps = 0;
+
+  clock_gettime(CLOCK_MONOTONIC, &now);
+  for (int i=0; i < aqdata->num_pumps; i++)
+    pumps += aqdata->pumps[i].rpm + (aqdata->pumps[i].button->led->state == ON); // The panel doesn't ask a pump that's off for its RPM
+
+  if (pumps != lastPumps)
+    readsDue = 2;
+  else if (readsDue == 0 && now.tv_sec - lastRead >= _aqconfig_.iaqtouch_status_secs)
+    readsDue = 1;
+  if (readsDue == 0)
+    return false;
+
+  readsDue--;
+  lastPumps = pumps;
+  lastRead = now.tv_sec;
+  return true;
+}
+
 bool process_iaqtouch_packet(unsigned char *packet, int length, struct aqualinkdata *aqdata)
 {
   static bool gotInit = false; 
@@ -1158,7 +1187,10 @@ if not programming && poll packet {
       
       } else if ( (_pollCnt > 0) && (_pollCnt % DEVICE_STATUS_POLL_COUNT == 0) && 
                   (_currentPage == IAQ_PAGE_DEVICES || _currentPage == IAQ_PAGE_DEVICES_REV_Yg) ) {
-        iaqt_queue_cmd(KEY_IAQTCH_STATUS); // This will force us to go to status, then it'll jump back to devices, then force status again
+        if (_pollCnt == DEVICE_STATUS_POLL_COUNT && !is_status_page_due(aqdata))
+          _pollCnt--; // Not due yet, so stay on the devices page.
+        else
+          iaqt_queue_cmd(KEY_IAQTCH_STATUS); // This will force us to go to status, then it'll jump back to devices, then force status again
       }
     } else if (in_programming_mode(aqdata) == true) {
       // Set count to something close to max, so we will pull latest info once programming has finished.
