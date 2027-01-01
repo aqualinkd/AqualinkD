@@ -12,7 +12,7 @@ All notable changes to AqualinkD are documented here. Releases are listed in rev
 * Added date & time sync down to second (Need to schedule through aqualinkD scheduler or API).
 * Added extra serialadapter options for faster device updates.
 * Changes for VSP and Virtual VSP for panel rev Yg
-* Added Pump Efficiency, can monitor and alert when filter / skimmers need cleaning on VSP pumps.[Click for more details](https://github.com/aqualinkd/AqualinkD/blob/master/VSP_Efficiency.md)
+* Added Pump Efficiency, can monitor and alert when filter / skimmers need cleaning on VSP pumps. [Click for more details](https://github.com/aqualinkd/AqualinkD/blob/master/VSP_Efficiency.md)
 * Added support for Jandy Infinite Watercolor (RS485)
 * Support for AquaRite on panel rev prior to L.
 * Fixed issue for Dual panels and Spa missing.
